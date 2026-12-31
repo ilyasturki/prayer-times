@@ -57,6 +57,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Countdowns are right across a clock change.
 - The system's timezone database is read when there is one, so recent law changes and new zone names apply: `Africa/Casablanca` is no longer an hour late.
 - By the date line (`Pacific/Kiritimati`), times follow the sun of the day listed, not of the next one.
+- The warning before a prayer reads `in 1 minute`, not `in 1 minutes`, and is no longer sent as `in 0 minutes` when less than a minute is left.
 - The project's links, the AUR packages, the Nix instructions and the service file point to `github.com/ilyasturki/prayer-times`.
 - `prayer-times-bin` installs the notification icon.
 - The AUR packages verify the checksum of every file they download.

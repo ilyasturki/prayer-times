@@ -58,11 +58,13 @@ pub fn notify_stopped(reason: &str) {
 }
 
 pub fn notify_before_prayer(prayer: &Prayer, duration: chrono::Duration, config: &Config) {
-    let summary = format!(
-        "{} in {} minutes",
-        title(prayer.event()),
-        duration.num_minutes()
-    );
+    let minutes = duration.num_minutes();
+    // Under a minute, the notification of the prayer itself is about to say it
+    if minutes == 0 {
+        return;
+    }
+    let unit = if minutes == 1 { "minute" } else { "minutes" };
+    let summary = format!("{} in {minutes} {unit}", title(prayer.event()));
     send_notification(&summary, "", Urgency::Low, &config.icon());
 }
 
