@@ -274,22 +274,16 @@ mod tests {
             let mut announced = Vec::new();
             while announced.last() != Some(&Fajr) {
                 let next = next_after(&config, now);
-                let current = next_after(&config, now).previous();
-                let before = current.previous().event();
-                match announced.last() {
-                    None => assert_eq!(
-                        (next.event(), current.event(), before),
-                        (Isha, Maghrib, Event::Asr)
-                    ),
-                    Some(Isha) => assert_eq!(
-                        (next.event(), current.event(), before),
-                        (Midnight, Isha, Maghrib)
-                    ),
-                    _ => assert_eq!(
-                        (next.event(), current.event(), before),
-                        (Fajr, Isha, Maghrib)
-                    ),
-                }
+                let current = next.previous();
+                let expected = match announced.last() {
+                    None => (Isha, Maghrib, Event::Asr),
+                    Some(Isha) => (Midnight, Isha, Maghrib),
+                    _ => (Fajr, Isha, Maghrib),
+                };
+                assert_eq!(
+                    (next.event(), current.event(), current.previous().event()),
+                    expected
+                );
                 now = next.instant() + second;
                 assert!(is_due_at(&config, &next, now));
                 announced.extend(at_the_same_time(&config, &next).iter().map(Prayer::event));
