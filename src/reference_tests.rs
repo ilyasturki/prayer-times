@@ -1,5 +1,3 @@
-//! Every method against its reference timetables, kept in tests/reference/.
-
 use std::collections::HashMap;
 use std::fs;
 use std::path::Path;

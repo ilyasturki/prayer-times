@@ -115,17 +115,14 @@ impl Day {
         let night = 24. - morning - evening;
         let ramadan = is_ramadan(date);
 
-        let limit = |angle: f64, russian_portion: f64, side: f64| {
+        // Hours from noon to a twilight angle, no further from the horizon than the night allows
+        let twilight = |angle: f64, russian_portion: f64, side: f64| {
             let portion = match config.high_latitude() {
                 Some(rule) => rule.night_portion(angle),
                 None if method.russian_summer => russian_portion,
                 None => HighLatitude::Angle.night_portion(angle),
             };
-            (if side < 0. { morning } else { evening }) + portion * night
-        };
-        // Hours from noon to a twilight angle, no further from the horizon than the night allows
-        let twilight = |angle: f64, russian_portion: f64, side: f64| {
-            let limit = limit(angle, russian_portion, side);
+            let limit = (if side < 0. { morning } else { evening }) + portion * night;
             reach(-angle, side).map_or(limit, |hours| hours.min(limit))
         };
 
