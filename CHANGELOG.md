@@ -50,6 +50,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Negative latitudes and longitudes are accepted on the command line (`--longitude -74.0`, `-l -.5`).
 - Method, madhab and urgency names are accepted in any letter case (`-m turkey`).
 - The daemon now notifies Midnight when it arrives, not only 10 minutes before.
+- After a suspend, the daemon notifies the prayer whose time is running, also when earlier ones were missed, and no longer announces a missed Sunrise or Midnight late.
 - Where the clock runs a day ahead of the longitude (Kiribati, Samoa, Tonga), `next` and the notifications use the times of the day instead of the day before.
 - Fajr and Isha no longer show as 00:00 where twilight never ends. Where the sun does not rise or set at all, times keep the intervals of Mecca around local noon and are reported as estimated.
 - Times after midnight keep their real date, so `next`, `current`, `previous` and notifications stay in order on the longest days.
