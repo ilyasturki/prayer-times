@@ -1,7 +1,7 @@
 mod common;
 
 use chrono::{Duration, Timelike, Utc};
-use common::{longitude_putting, paris, serve_location, Bus, Daemon, Home};
+use common::{longitude_putting, paris, serve_location, utc, Bus, Daemon, Home, Simulated};
 use std::net::TcpListener;
 use std::process::{Command, Stdio};
 
@@ -193,4 +193,32 @@ fn a_daemon_refused_over_its_own_options_says_so() {
         assert_eq!(bus.next_notification().summary, "Prayer times stopped");
     }
     bus.assert_silent();
+}
+
+#[test]
+fn tromso_summer_nights_announce_isha_midnight_fajr_once_each() {
+    let Some(bus) = Bus::start() else { return };
+    let home = Home::new("tromso");
+    let daemon = [
+        "--no-geolocation",
+        "-l",
+        "69.65",
+        "-L",
+        "18.96",
+        "-t",
+        "Europe/Oslo",
+        "daemon",
+    ];
+    for (date, start, end) in [
+        ("2026-05-14", "22:00:00", "23:20:00"),
+        ("2026-07-25", "18:00:00", "22:55:00"),
+    ] {
+        let mut daemon = Simulated::start(&bus, &home, &daemon, utc(date, start));
+        daemon.run_until(utc(date, end));
+        assert_eq!(
+            daemon.summaries(),
+            ["Adhan Isha", "Midnight", "Adhan Fajr"],
+            "{date}"
+        );
+    }
 }
