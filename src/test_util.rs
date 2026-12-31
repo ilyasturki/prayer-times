@@ -32,6 +32,7 @@ pub fn build(f: Fixture) -> Config {
         asr_mod: f.asr_mod,
         maghrib_mod: f.maghrib_mod,
         isha_mod: f.isha_mod,
+        high_latitude: None,
         notify_before: None,
         icon: None,
         urgency: None,

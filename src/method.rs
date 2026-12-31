@@ -16,11 +16,49 @@ pub struct Params {
     pub isha: ParamValue,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Rounding {
+    Nearest,
+    Up,
+    UpSunriseDown,
+}
+
 #[derive(Debug, Clone, Copy)]
 pub struct Method {
     pub name: &'static str,
     pub params: Params,
+    /// minutes the authority adds: fajr, sunrise, dhuhr, asr, maghrib, isha
+    pub margins: [f64; 6],
+    pub rounding: Rounding,
+    /// Maghrib by a sun angle instead of sunset
+    pub maghrib_angle: Option<f64>,
+    /// Isha in minutes after maghrib during Ramadan
+    pub ramadan_isha: Option<u32>,
+    /// minutes added to maghrib during Ramadan, on top of its margin
+    pub ramadan_maghrib: f64,
+    /// Midnight halfway from sunset to Fajr instead of sunrise
+    pub midnight_to_fajr: bool,
+    /// The sun's position at the time of each event instead of at noon
+    pub sun_at_each_event: bool,
+    /// Moscow's summer limits on the night replace the high latitude rule
+    pub russian_summer: bool,
 }
+
+const PLAIN: Method = Method {
+    name: "",
+    params: Params {
+        fajr: ParamValue::Angle(18.0),
+        isha: ParamValue::Angle(17.0),
+    },
+    margins: [0.0; 6],
+    rounding: Rounding::Nearest,
+    maghrib_angle: None,
+    ramadan_isha: None,
+    ramadan_maghrib: 0.0,
+    midnight_to_fajr: false,
+    sun_at_each_event: false,
+    russian_summer: false,
+};
 
 // https://api.aladhan.com/v1/methods
 
@@ -30,6 +68,8 @@ pub const MWL: Method = Method {
         fajr: ParamValue::Angle(18.0),
         isha: ParamValue::Angle(17.0),
     },
+    sun_at_each_event: true,
+    ..PLAIN
 };
 pub const ISNA: Method = Method {
     name: "Islamic Society of North America",
@@ -37,6 +77,7 @@ pub const ISNA: Method = Method {
         fajr: ParamValue::Angle(15.0),
         isha: ParamValue::Angle(15.0),
     },
+    ..PLAIN
 };
 
 pub const EGYPT: Method = Method {
@@ -45,6 +86,7 @@ pub const EGYPT: Method = Method {
         fajr: ParamValue::Angle(19.5),
         isha: ParamValue::Angle(17.5),
     },
+    ..PLAIN
 };
 
 pub const MAKKAH: Method = Method {
@@ -53,6 +95,10 @@ pub const MAKKAH: Method = Method {
         fajr: ParamValue::Angle(18.5),
         isha: ParamValue::Minutes(90),
     },
+    rounding: Rounding::UpSunriseDown,
+    ramadan_isha: Some(120),
+    sun_at_each_event: true,
+    ..PLAIN
 };
 
 pub const KARACHI: Method = Method {
@@ -61,6 +107,7 @@ pub const KARACHI: Method = Method {
         fajr: ParamValue::Angle(18.0),
         isha: ParamValue::Angle(18.0),
     },
+    ..PLAIN
 };
 
 pub const TEHRAN: Method = Method {
@@ -69,6 +116,9 @@ pub const TEHRAN: Method = Method {
         fajr: ParamValue::Angle(17.7),
         isha: ParamValue::Angle(14.0),
     },
+    maghrib_angle: Some(4.5),
+    midnight_to_fajr: true,
+    ..PLAIN
 };
 
 pub const JAFARI: Method = Method {
@@ -77,6 +127,9 @@ pub const JAFARI: Method = Method {
         fajr: ParamValue::Angle(16.0),
         isha: ParamValue::Angle(14.0),
     },
+    maghrib_angle: Some(4.0),
+    midnight_to_fajr: true,
+    ..PLAIN
 };
 
 pub const GULF: Method = Method {
@@ -85,6 +138,7 @@ pub const GULF: Method = Method {
         fajr: ParamValue::Angle(19.5),
         isha: ParamValue::Minutes(90),
     },
+    ..PLAIN
 };
 
 pub const KUWAIT: Method = Method {
@@ -93,6 +147,7 @@ pub const KUWAIT: Method = Method {
         fajr: ParamValue::Angle(18.0),
         isha: ParamValue::Angle(17.5),
     },
+    ..PLAIN
 };
 
 pub const QATAR: Method = Method {
@@ -101,6 +156,9 @@ pub const QATAR: Method = Method {
         fajr: ParamValue::Angle(18.0),
         isha: ParamValue::Minutes(90),
     },
+    margins: [-1.0, 0.0, 1.0, 1.0, 2.0, 0.0],
+    ramadan_maghrib: 1.0,
+    ..PLAIN
 };
 
 pub const SINGAPORE: Method = Method {
@@ -109,6 +167,8 @@ pub const SINGAPORE: Method = Method {
         fajr: ParamValue::Angle(20.0),
         isha: ParamValue::Angle(18.0),
     },
+    margins: [1.0, 0.0, 2.0, 0.0, 1.0, 1.0],
+    ..PLAIN
 };
 
 pub const FRANCE: Method = Method {
@@ -117,6 +177,7 @@ pub const FRANCE: Method = Method {
         fajr: ParamValue::Angle(12.0),
         isha: ParamValue::Angle(12.0),
     },
+    ..PLAIN
 };
 
 pub const TURKEY: Method = Method {
@@ -125,14 +186,20 @@ pub const TURKEY: Method = Method {
         fajr: ParamValue::Angle(18.0),
         isha: ParamValue::Angle(17.0),
     },
+    margins: [0.0, -7.0, 5.0, 4.0, 7.0, 0.0],
+    ..PLAIN
 };
 
 pub const RUSSIA: Method = Method {
     name: "Spiritual Administration of Muslims of Russia",
     params: Params {
-        fajr: ParamValue::Angle(16.0),
+        fajr: ParamValue::Angle(18.0),
         isha: ParamValue::Angle(15.0),
     },
+    margins: [0.0, -5.0, 5.0, 0.0, 5.0, 0.0],
+    russian_summer: true,
+    sun_at_each_event: true,
+    ..PLAIN
 };
 
 pub const DUBAI: Method = Method {
@@ -141,14 +208,18 @@ pub const DUBAI: Method = Method {
         fajr: ParamValue::Angle(18.2),
         isha: ParamValue::Angle(18.2),
     },
+    margins: [0.0, -3.2, 3.0, 1.0, 3.0, 0.0],
+    ..PLAIN
 };
 
 pub const JAKIM: Method = Method {
     name: "Jabatan Kemajuan Islam Malaysia",
     params: Params {
-        fajr: ParamValue::Angle(20.0),
+        fajr: ParamValue::Angle(18.0),
         isha: ParamValue::Angle(18.0),
     },
+    margins: [2.0, -1.0, 3.0, 2.0, 2.0, 2.0],
+    ..PLAIN
 };
 
 pub const TUNISIA: Method = Method {
@@ -157,6 +228,8 @@ pub const TUNISIA: Method = Method {
         fajr: ParamValue::Angle(18.0),
         isha: ParamValue::Angle(18.0),
     },
+    margins: [-1.0, 0.0, 7.0, 0.0, 2.0, 1.0],
+    ..PLAIN
 };
 
 pub const ALGERIA: Method = Method {
@@ -165,6 +238,9 @@ pub const ALGERIA: Method = Method {
         fajr: ParamValue::Angle(18.0),
         isha: ParamValue::Angle(17.0),
     },
+    margins: [0.0, 0.0, 0.0, 0.0, 3.0, 0.0],
+    rounding: Rounding::Up,
+    ..PLAIN
 };
 
 pub const KEMENAG: Method = Method {
@@ -173,6 +249,8 @@ pub const KEMENAG: Method = Method {
         fajr: ParamValue::Angle(20.0),
         isha: ParamValue::Angle(18.0),
     },
+    margins: [3.0, -3.0, 4.0, 3.0, 3.0, 2.0],
+    ..PLAIN
 };
 
 pub const MOROCCO: Method = Method {
@@ -181,6 +259,8 @@ pub const MOROCCO: Method = Method {
         fajr: ParamValue::Angle(19.0),
         isha: ParamValue::Angle(17.0),
     },
+    margins: [0.0, -3.0, 5.0, 0.0, 5.0, 0.0],
+    ..PLAIN
 };
 
 pub const PORTUGAL: Method = Method {
@@ -189,6 +269,10 @@ pub const PORTUGAL: Method = Method {
         fajr: ParamValue::Angle(18.0),
         isha: ParamValue::Minutes(77),
     },
+    margins: [0.0, 0.0, 5.0, 0.0, 3.0, 0.0],
+    rounding: Rounding::UpSunriseDown,
+    sun_at_each_event: true,
+    ..PLAIN
 };
 
 pub const JORDAN: Method = Method {
@@ -197,6 +281,8 @@ pub const JORDAN: Method = Method {
         fajr: ParamValue::Angle(18.0),
         isha: ParamValue::Angle(18.0),
     },
+    margins: [0.0, -6.5, 0.5, 0.5, 6.5, 0.5],
+    ..PLAIN
 };
 
 #[derive(
@@ -262,19 +348,45 @@ impl MethodVariant {
     pub fn list() {
         for variant in MethodVariant::iter() {
             let method = variant.get();
-            let fajr_str = match method.params.fajr {
-                ParamValue::Angle(a) => format!("{a}°"),
-                ParamValue::Minutes(m) => format!("{m} min"),
-            };
-            let isha_str = match method.params.isha {
-                ParamValue::Angle(a) => format!("{a}°"),
-                ParamValue::Minutes(m) => format!("{m} min"),
-            };
-            println!(
-                "{} ({variant}) : [ fajr: {}, isha: {} ]",
-                method.name, fajr_str, isha_str
-            );
+            println!("{} ({variant}) : [ {} ]", method.name, method.summary());
         }
+    }
+}
+
+impl Method {
+    fn summary(&self) -> String {
+        let value = |param| match param {
+            ParamValue::Angle(a) => format!("{a}°"),
+            ParamValue::Minutes(m) => format!("{m} min"),
+        };
+        let mut parts = vec![
+            format!("fajr: {}", value(self.params.fajr)),
+            format!("isha: {}", value(self.params.isha)),
+        ];
+        if let Some(angle) = self.maghrib_angle {
+            parts.push(format!("maghrib: {angle}°"));
+        }
+        let names = ["fajr", "sunrise", "dhuhr", "asr", "maghrib", "isha"];
+        for (name, margin) in names.iter().zip(self.margins) {
+            // Half minutes on their own only imitate how the authority rounds
+            if margin.abs() >= 1. {
+                parts.push(format!("{name} {margin:+} min"));
+            }
+        }
+        if let Some(minutes) = self.ramadan_isha {
+            parts.push(format!("ramadan isha: {minutes} min"));
+        }
+        if self.ramadan_maghrib != 0. {
+            let total = self.margins[4] + self.ramadan_maghrib;
+            parts.push(format!("ramadan maghrib {total:+} min"));
+        }
+        if self.midnight_to_fajr {
+            parts.push("midnight: sunset to fajr".to_string());
+        }
+        if self.russian_summer {
+            parts.push("summer: own night limits".to_string());
+        }
+        parts.join(", ")
     }
 }
 

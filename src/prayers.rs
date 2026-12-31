@@ -1,29 +1,82 @@
+use crate::calculations::AstronomicalMeasures;
 use crate::event::Event;
 use crate::prayer::Prayer;
 use crate::Config;
-use chrono::{Days, NaiveDate, NaiveDateTime};
+use chrono::{DateTime, Days, NaiveDate, Utc};
 
 pub fn current(config: &Config) -> Prayer {
     next(config).previous()
 }
 
 pub fn next(config: &Config) -> Prayer {
-    next_after(config, config.now())
+    next_after(config, Utc::now())
 }
 
-// Yesterday's measures are included because their Midnight lands on today.
-// Sunset is skipped: it shares Maghrib's time and current() never resolves to it.
-fn next_after(config: &Config, now: NaiveDateTime) -> Prayer {
-    let today = now.date();
-    let yesterday = today.pred_opt().unwrap_or(today);
-    let tomorrow = today.checked_add_days(Days::new(1)).unwrap_or(today);
+// Whether a prayer whose time has passed is still the one to announce
+pub fn is_due(config: &Config, prayer: &Prayer) -> bool {
+    is_due_at(config, prayer, Utc::now())
+}
 
-    [yesterday, today, tomorrow]
+// Midnight is never "current", so it is due for as long as nothing has followed it
+fn is_due_at(config: &Config, prayer: &Prayer, now: DateTime<Utc>) -> bool {
+    let next = next_after(config, now);
+    next.previous() == *prayer || last_passed(config, now).is_some_and(|last| last == *prayer)
+}
+
+fn last_passed(config: &Config, now: DateTime<Utc>) -> Option<Prayer> {
+    timeline(config, config.zone().local_time(now).date())
         .into_iter()
-        .flat_map(|date| Event::list().map(|event| Prayer::new(event, date, config)))
-        .filter(|prayer| prayer.event() != Event::Sunset && prayer.date_time() >= now)
-        .min_by_key(Prayer::date_time)
-        .unwrap_or_else(|| Prayer::new(Event::Fajr, tomorrow, config))
+        .rfind(|prayer| prayer.instant() < now)
+}
+
+// The prayers around a date in the order they happen: a short night or a far timezone
+// puts times on the neighbouring days. Sunset is left out: it is not a prayer of its own.
+fn timeline(config: &Config, date: NaiveDate) -> Vec<Prayer> {
+    let first = date.checked_sub_days(Days::new(2)).unwrap_or(date);
+    let mut prayers: Vec<Prayer> = first
+        .iter_days()
+        .take(5)
+        .flat_map(|date| {
+            let measures = AstronomicalMeasures::new(date, config);
+            Event::list()
+                .into_iter()
+                .filter(|&event| event != Event::Sunset)
+                .map(move |event| Prayer::new_from_measures(event, measures.clone(), config))
+        })
+        .collect();
+    prayers.sort_by_key(Prayer::instant);
+    prayers
+}
+
+fn next_after(config: &Config, now: DateTime<Utc>) -> Prayer {
+    let today = config.zone().local_time(now).date();
+
+    timeline(config, today)
+        .into_iter()
+        .find(|prayer| prayer.instant() >= now)
+        .unwrap_or_else(|| {
+            let tomorrow = today.checked_add_days(Days::new(1)).unwrap_or(today);
+            Prayer::new(Event::Fajr, tomorrow, config)
+        })
+}
+
+// The prayer that came before this one, Midnight aside
+pub fn before(config: &Config, prayer: &Prayer) -> Prayer {
+    let timeline = timeline(config, prayer.date());
+    let end = timeline
+        .iter()
+        .position(|other| other == prayer)
+        .unwrap_or_else(|| timeline.partition_point(|other| other.instant() < prayer.instant()));
+
+    timeline
+        .into_iter()
+        .take(end)
+        .rfind(|other| other.event() != Event::Midnight)
+        .unwrap_or_else(|| {
+            let date = prayer.date();
+            let yesterday = date.pred_opt().unwrap_or(date);
+            Prayer::new(Event::Isha, yesterday, config)
+        })
 }
 
 pub fn list_prayers_for_date(config: &Config, date: NaiveDate) -> [Prayer; 8] {
@@ -52,6 +105,7 @@ mod tests {
         cairo_config, delhi_config, istanbul_config, makkah_config, medina_config, paris_config,
         paris_config_with_modifications, simple,
     };
+    use chrono::NaiveDateTime;
 
     fn paris_at(date: (i32, u32, u32), time: (u32, u32)) -> NaiveDateTime {
         NaiveDate::from_ymd_opt(date.0, date.1, date.2)
@@ -60,25 +114,37 @@ mod tests {
             .unwrap()
     }
 
-    // Paris 2025-10-02: Isha 20:35, Midnight 01:39 on 2025-10-03.
+    // The instant a Paris wall clock shows that time
+    fn paris_instant(config: &Config, time: NaiveDateTime) -> DateTime<Utc> {
+        let offset = config.timezone_offset(time.date());
+        time.and_utc() - chrono::Duration::seconds((offset * 3600.) as i64)
+    }
+
+    // Paris 2025-10-02: Isha 20:36, Midnight 01:40 on 2025-10-03.
     #[test]
     fn test_next_after_isha_is_midnight_of_the_same_night() {
         let config = paris_config();
-        let next = next_after(&config, paris_at((2025, 10, 2), (21, 0)));
+        let next = next_after(
+            &config,
+            paris_instant(&config, paris_at((2025, 10, 2), (21, 0))),
+        );
         assert_eq!(next.event(), Event::Midnight);
         assert_eq!(
             next.date_time().date(),
             NaiveDate::from_ymd_opt(2025, 10, 3).unwrap()
         );
-        assert_eq!(next.time().format("%H:%M").to_string(), "01:39");
+        assert_eq!(next.time().format("%H:%M").to_string(), "01:40");
     }
 
     #[test]
     fn test_next_before_midnight_after_calendar_day_change() {
         let config = paris_config();
-        let next = next_after(&config, paris_at((2025, 10, 3), (0, 30)));
+        let next = next_after(
+            &config,
+            paris_instant(&config, paris_at((2025, 10, 3), (0, 30))),
+        );
         assert_eq!(next.event(), Event::Midnight);
-        assert_eq!(next.time().format("%H:%M").to_string(), "01:39");
+        assert_eq!(next.time().format("%H:%M").to_string(), "01:40");
     }
 
     #[test]
@@ -92,7 +158,7 @@ mod tests {
         );
         let now = paris_at((2027, 1, 1), (0, 36));
         let today = now.date();
-        let next = next_after(&config, now);
+        let next = next_after(&config, paris_instant(&config, now));
         assert_eq!(next.event(), Event::Fajr);
         assert_eq!(
             next.date_time(),
@@ -104,7 +170,10 @@ mod tests {
     #[test]
     fn test_next_after_midnight_is_fajr() {
         let config = paris_config();
-        let next = next_after(&config, paris_at((2025, 10, 3), (2, 0)));
+        let next = next_after(
+            &config,
+            paris_instant(&config, paris_at((2025, 10, 3), (2, 0))),
+        );
         assert_eq!(next.event(), Event::Fajr);
         assert_eq!(
             next.date_time().date(),
@@ -134,8 +203,8 @@ mod tests {
                 Event::Isha,
             ] {
                 let prayer = Prayer::new(event, date, &config);
-                let before = prayer.date_time() - chrono::Duration::seconds(1);
-                let after = prayer.date_time() + chrono::Duration::seconds(1);
+                let before = prayer.instant() - chrono::Duration::seconds(1);
+                let after = prayer.instant() + chrono::Duration::seconds(1);
                 assert!(
                     next_after(&config, before) == prayer,
                     "{event} should be next"
@@ -148,11 +217,14 @@ mod tests {
         }
     }
 
-    // Paris 2025-10-02: Sunset and Maghrib both at 19:27.
+    // Paris 2025-10-02: Sunset and Maghrib both at 19:28.
     #[test]
     fn test_next_before_sunset_is_maghrib() {
         let config = paris_config();
-        let next = next_after(&config, paris_at((2025, 10, 2), (19, 0)));
+        let next = next_after(
+            &config,
+            paris_instant(&config, paris_at((2025, 10, 2), (19, 0))),
+        );
         assert_eq!(next.event(), Event::Maghrib);
         assert_eq!(next.previous().event(), Event::Asr);
     }
@@ -160,7 +232,10 @@ mod tests {
     #[test]
     fn test_next_during_the_day() {
         let config = paris_config();
-        let next = next_after(&config, paris_at((2025, 10, 2), (14, 0)));
+        let next = next_after(
+            &config,
+            paris_instant(&config, paris_at((2025, 10, 2), (14, 0))),
+        );
         assert_eq!(next.event(), Event::Asr);
         assert_eq!(next.time().format("%H:%M").to_string(), "16:48");
         assert_eq!(next.previous().event(), Event::Dhuhr);
@@ -176,12 +251,12 @@ mod tests {
         // curl -X GET "https://api.aladhan.com/v1/timings/02-10-2025?latitude=48.8566&longitude=2.3522&method=12&timezonestring=Europe%2FParis" -H 'accept: application/json' | jq
         assert_eq!(prayers[0].time().format("%H:%M").to_string(), "06:44");
         assert_eq!(prayers[1].time().format("%H:%M").to_string(), "07:52");
-        assert_eq!(prayers[2].time().format("%H:%M").to_string(), "13:39");
+        assert_eq!(prayers[2].time().format("%H:%M").to_string(), "13:40");
         assert_eq!(prayers[3].time().format("%H:%M").to_string(), "16:48");
-        assert_eq!(prayers[4].time().format("%H:%M").to_string(), "19:27");
-        assert_eq!(prayers[5].time().format("%H:%M").to_string(), "19:27");
-        assert_eq!(prayers[6].time().format("%H:%M").to_string(), "20:35");
-        assert_eq!(prayers[7].time().format("%H:%M").to_string(), "01:39");
+        assert_eq!(prayers[4].time().format("%H:%M").to_string(), "19:28");
+        assert_eq!(prayers[5].time().format("%H:%M").to_string(), "19:28");
+        assert_eq!(prayers[6].time().format("%H:%M").to_string(), "20:36");
+        assert_eq!(prayers[7].time().format("%H:%M").to_string(), "01:40");
     }
 
     #[test]
@@ -192,13 +267,13 @@ mod tests {
         let prayers = list_prayers_for_date(&config, date);
 
         // curl -X GET "https://api.aladhan.com/v1/timings/01-01-2022?latitude=21.42664&longitude=39.82563&method=4&timezonestring=Asia%2FRiyadh" -H 'accept: application/json' | jq
-        assert_eq!(prayers[0].time().format("%H:%M").to_string(), "05:37");
+        assert_eq!(prayers[0].time().format("%H:%M").to_string(), "05:38");
         assert_eq!(prayers[1].time().format("%H:%M").to_string(), "06:58");
-        assert_eq!(prayers[2].time().format("%H:%M").to_string(), "12:24");
-        assert_eq!(prayers[3].time().format("%H:%M").to_string(), "15:28");
-        assert_eq!(prayers[4].time().format("%H:%M").to_string(), "17:49");
-        assert_eq!(prayers[5].time().format("%H:%M").to_string(), "17:49");
-        assert_eq!(prayers[6].time().format("%H:%M").to_string(), "19:19");
+        assert_eq!(prayers[2].time().format("%H:%M").to_string(), "12:25");
+        assert_eq!(prayers[3].time().format("%H:%M").to_string(), "15:29");
+        assert_eq!(prayers[4].time().format("%H:%M").to_string(), "17:50");
+        assert_eq!(prayers[5].time().format("%H:%M").to_string(), "17:50");
+        assert_eq!(prayers[6].time().format("%H:%M").to_string(), "19:20");
         assert_eq!(prayers[7].time().format("%H:%M").to_string(), "00:24");
     }
 
@@ -210,14 +285,14 @@ mod tests {
         let prayers = list_prayers_for_date(&config, date);
 
         // curl -X GET "https://api.aladhan.com/v1/timings/15-03-2024?latitude=30.0444&longitude=31.2357&method=5&timezonestring=Africa/Cairo" -H 'accept: application/json' | jq
-        assert_eq!(prayers[0].time().format("%H:%M").to_string(), "04:37");
+        assert_eq!(prayers[0].time().format("%H:%M").to_string(), "04:38");
         assert_eq!(prayers[1].time().format("%H:%M").to_string(), "06:04");
-        assert_eq!(prayers[2].time().format("%H:%M").to_string(), "12:03");
+        assert_eq!(prayers[2].time().format("%H:%M").to_string(), "12:04");
         assert_eq!(prayers[3].time().format("%H:%M").to_string(), "15:29");
         assert_eq!(prayers[4].time().format("%H:%M").to_string(), "18:03");
         assert_eq!(prayers[5].time().format("%H:%M").to_string(), "18:03");
-        assert_eq!(prayers[6].time().format("%H:%M").to_string(), "19:20");
-        assert_eq!(prayers[7].time().format("%H:%M").to_string(), "00:03");
+        assert_eq!(prayers[6].time().format("%H:%M").to_string(), "19:21");
+        assert_eq!(prayers[7].time().format("%H:%M").to_string(), "00:04");
     }
 
     #[test]
@@ -229,13 +304,13 @@ mod tests {
 
         // curl -X GET "https://api.aladhan.com/v1/timings/20-06-2024?latitude=41.0082&longitude=28.9784&method=13&timezonestring=Europe/Istanbul&school=1" -H 'accept: application/json' | jq
         assert_eq!(prayers[0].time().format("%H:%M").to_string(), "03:24");
-        assert_eq!(prayers[1].time().format("%H:%M").to_string(), "05:32");
-        assert_eq!(prayers[2].time().format("%H:%M").to_string(), "13:05");
-        assert_eq!(prayers[3].time().format("%H:%M").to_string(), "18:20");
-        assert_eq!(prayers[4].time().format("%H:%M").to_string(), "20:39");
-        assert_eq!(prayers[5].time().format("%H:%M").to_string(), "20:39");
+        assert_eq!(prayers[1].time().format("%H:%M").to_string(), "05:25");
+        assert_eq!(prayers[2].time().format("%H:%M").to_string(), "13:11");
+        assert_eq!(prayers[3].time().format("%H:%M").to_string(), "18:25");
+        assert_eq!(prayers[4].time().format("%H:%M").to_string(), "20:40");
+        assert_eq!(prayers[5].time().format("%H:%M").to_string(), "20:47");
         assert_eq!(prayers[6].time().format("%H:%M").to_string(), "22:38");
-        assert_eq!(prayers[7].time().format("%H:%M").to_string(), "01:05");
+        assert_eq!(prayers[7].time().format("%H:%M").to_string(), "01:06");
     }
 
     #[test]
@@ -247,13 +322,13 @@ mod tests {
 
         // curl -X GET "https://api.aladhan.com/v1/timings/10-09-2023?latitude=24.5247&longitude=39.5692&method=4&timezonestring=Asia/Riyadh&school=1" -H 'accept: application/json' | jq
         assert_eq!(prayers[0].time().format("%H:%M").to_string(), "04:47");
-        assert_eq!(prayers[1].time().format("%H:%M").to_string(), "06:06");
-        assert_eq!(prayers[2].time().format("%H:%M").to_string(), "12:18");
-        assert_eq!(prayers[3].time().format("%H:%M").to_string(), "16:46");
-        assert_eq!(prayers[4].time().format("%H:%M").to_string(), "18:31");
-        assert_eq!(prayers[5].time().format("%H:%M").to_string(), "18:31");
-        assert_eq!(prayers[6].time().format("%H:%M").to_string(), "20:01");
-        assert_eq!(prayers[7].time().format("%H:%M").to_string(), "00:18");
+        assert_eq!(prayers[1].time().format("%H:%M").to_string(), "06:05");
+        assert_eq!(prayers[2].time().format("%H:%M").to_string(), "12:19");
+        assert_eq!(prayers[3].time().format("%H:%M").to_string(), "16:47");
+        assert_eq!(prayers[4].time().format("%H:%M").to_string(), "18:32");
+        assert_eq!(prayers[5].time().format("%H:%M").to_string(), "18:32");
+        assert_eq!(prayers[6].time().format("%H:%M").to_string(), "20:02");
+        assert_eq!(prayers[7].time().format("%H:%M").to_string(), "00:19");
     }
 
     // Asia/Kolkata is UTC+05:30; aladhan rounds to the minute, so allow one minute.
@@ -291,11 +366,11 @@ mod tests {
         // curl -X GET "https://api.aladhan.com/v1/timings/10-08-2024?latitude=48.8566&longitude=2.3522&method=12&timezonestring=Europe/Paris" -H 'accept: application/json' | jq
         assert_eq!(prayers[0].time().format("%H:%M").to_string(), "05:21"); // Fajr: 05:16 + 5 min
         assert_eq!(prayers[1].time().format("%H:%M").to_string(), "06:37"); // Sunrise: no modification
-        assert_eq!(prayers[2].time().format("%H:%M").to_string(), "13:53"); // Dhuhr: 13:55 - 2 min
+        assert_eq!(prayers[2].time().format("%H:%M").to_string(), "13:54"); // Dhuhr: 13:55 - 2 min
         assert_eq!(prayers[3].time().format("%H:%M").to_string(), "17:59"); // Asr: 17:56 + 3 min
-        assert_eq!(prayers[4].time().format("%H:%M").to_string(), "21:14"); // Sunset: no modification
-        assert_eq!(prayers[5].time().format("%H:%M").to_string(), "21:13"); // Maghrib: 21:14 - 1 min
+        assert_eq!(prayers[4].time().format("%H:%M").to_string(), "21:15"); // Sunset: no modification
+        assert_eq!(prayers[5].time().format("%H:%M").to_string(), "21:14"); // Maghrib: 21:14 - 1 min
         assert_eq!(prayers[6].time().format("%H:%M").to_string(), "22:39"); // Isha: 22:35 + 4 min
-        assert_eq!(prayers[7].time().format("%H:%M").to_string(), "01:55"); // Midnight: no modification
+        assert_eq!(prayers[7].time().format("%H:%M").to_string(), "01:56"); // Midnight: no modification
     }
 }

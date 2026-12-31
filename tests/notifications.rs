@@ -1,6 +1,6 @@
 mod common;
 
-use chrono::Duration;
+use chrono::{Duration, Timelike, Utc};
 use common::{longitude_putting, paris, serve_location, Bus, Daemon, Home};
 use std::net::TcpListener;
 use std::process::{Command, Stdio};
@@ -44,12 +44,18 @@ fn only_prayers_are_announced_as_adhan() {
 fn sunrise_and_midnight_are_still_notified_when_they_come() {
     let Some(bus) = Bus::start() else { return };
     let home = Home::new("on-time");
-    for event in ["Sunrise", "Midnight"] {
-        let lon = longitude_putting(&home, event, Duration::seconds(4));
-        let args = [&equator(&lon)[..], &["daemon", "-i", "1"]].concat();
-        let _daemon = Daemon::start(bus.command(&home, &args));
-        assert_eq!(bus.next_notification().summary, event, "for {event}");
-    }
+    // Prayers fall on whole minutes, so both daemons start a few seconds before one
+    let wait = (60 + 52 - Utc::now().second()) % 60;
+    std::thread::sleep(std::time::Duration::from_secs(wait.into()));
+    let longitudes =
+        ["Sunrise", "Midnight"].map(|event| longitude_putting(&home, event, Duration::seconds(8)));
+    let _daemons = longitudes.each_ref().map(|lon| {
+        let args = [&equator(lon)[..], &["daemon", "-i", "1"]].concat();
+        Daemon::start(bus.command(&home, &args))
+    });
+    let mut summaries = [(); 2].map(|_| bus.next_notification().summary);
+    summaries.sort();
+    assert_eq!(summaries, ["Midnight", "Sunrise"]);
 }
 
 #[test]

@@ -1,66 +1,71 @@
 use crate::calculations::AstronomicalMeasures;
 use crate::event::Event;
-use crate::Config;
-use chrono::{Days, Duration, NaiveDate, NaiveDateTime, NaiveTime};
+use crate::{prayers, Config};
+use chrono::{DateTime, Duration, NaiveDate, NaiveDateTime, NaiveTime, Utc};
 
 pub struct Prayer {
     event: Event,
+    instant: DateTime<Utc>,
     date: NaiveDateTime,
     measures: AstronomicalMeasures,
     config: Config,
 }
 impl PartialEq for Prayer {
     fn eq(&self, other: &Self) -> bool {
-        self.event() == other.event() && self.date_time() == other.date_time()
+        self.event() == other.event() && self.instant() == other.instant()
     }
 }
 impl Prayer {
-    fn new_from_measures(event: Event, measures: AstronomicalMeasures, config: &Config) -> Prayer {
+    pub fn new(event: Event, date: NaiveDate, config: &Config) -> Prayer {
+        Self::new_from_measures(event, AstronomicalMeasures::new(date, config), config)
+    }
+
+    pub fn new_from_measures(
+        event: Event,
+        measures: AstronomicalMeasures,
+        config: &Config,
+    ) -> Prayer {
+        let instant = measures.instant(event);
         Self {
             event,
-            date: measures.date_time(event),
+            instant,
+            date: config.zone().local_time(instant),
             measures,
             config: config.clone(),
         }
-    }
-    pub fn new(event: Event, date: NaiveDate, config: &Config) -> Prayer {
-        let measures = AstronomicalMeasures::new(date, config);
-        Self::new_from_measures(event, measures, config)
-    }
-
-    fn new_from_date(&self, event: Event) -> Prayer {
-        Self::new_from_measures(event, self.measures.clone(), &self.config)
     }
 
     pub fn event(&self) -> Event {
         self.event
     }
+    pub fn instant(&self) -> DateTime<Utc> {
+        self.instant
+    }
     pub fn date_time(&self) -> NaiveDateTime {
         self.date
     }
     pub fn date(&self) -> NaiveDate {
-        self.date.date()
+        self.date_time().date()
     }
     pub fn time(&self) -> NaiveTime {
-        self.date.time()
+        self.date_time().time()
+    }
+    /// The day this prayer belongs to, which a time past midnight leaves
+    pub fn day(&self) -> NaiveDate {
+        self.measures.date()
+    }
+    pub fn estimated(&self) -> bool {
+        self.measures.estimated()
     }
 
     pub fn previous(&self) -> Prayer {
-        let previous_prayer = self.new_from_date(self.event.previous());
-        if previous_prayer.date_time() <= self.date_time() {
-            return previous_prayer;
-        }
-
-        let previous_date = self
-            .date()
-            .checked_sub_days(Days::new(1))
-            .expect("Overflow when subtracting days");
-        Self::new(self.event.previous(), previous_date, &self.config)
+        prayers::before(&self.config, self)
     }
 
     // Returns the time remaining for the next prayer to happen
     pub fn time_remaining(&self) -> Duration {
-        let duration = self.date_time().signed_duration_since(self.config.now());
+        // Instants, not wall-clock times: a clock change does not alter how long is left
+        let duration = self.instant.signed_duration_since(Utc::now());
 
         // The time remaining should not be negative
         if duration < Duration::zero() {
@@ -90,11 +95,10 @@ impl Prayer {
         )
     }
     pub fn text_next(&self) -> String {
-        let nearest_minute = self.date_time() + Duration::seconds(30);
         format!(
             "{} (at {})",
             self.text_duration(),
-            nearest_minute.format("%H:%M")
+            self.time().format("%H:%M")
         )
     }
     pub fn text_time(&self) -> String {
@@ -150,19 +154,17 @@ mod tests {
     }
 
     #[test]
-    fn test_text_next_rounds_to_the_nearest_minute() {
+    fn test_text_next_shows_the_listed_minute() {
         let config = paris_config();
-        let mut rounded_up = false;
         for day in 0..30 {
             let fajr = Prayer::new(Event::Fajr, paris_date() + chrono::Days::new(day), &config);
             let text = fajr.text_next();
             let (_, at) = text.split_once(" (at ").expect(&text);
-            let at = chrono::NaiveTime::parse_from_str(at.trim_end_matches(')'), "%H:%M").unwrap();
-            let delta = (at - fajr.time()).num_seconds();
-            assert!((-29..=30).contains(&delta), "{at} for {}", fajr.time());
-            rounded_up |= delta > 0;
+            assert_eq!(
+                format!("{}:00", at.trim_end_matches(')')),
+                fajr.time().to_string()
+            );
         }
-        assert!(rounded_up);
     }
 
     #[test]

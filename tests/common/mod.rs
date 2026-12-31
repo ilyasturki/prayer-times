@@ -1,6 +1,6 @@
 #![allow(dead_code)]
 
-use chrono::{Duration, NaiveDateTime, Utc};
+use chrono::{Duration, DurationRound, NaiveDateTime, Utc};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
@@ -252,32 +252,30 @@ impl Drop for Bus {
     }
 }
 
-// The longitude, on the equator in UTC, that makes `event` happen `delay` from now
+// The longitude, on the equator in UTC, that makes `event` happen at the minute nearest `delay` from now
 pub fn longitude_putting(home: &Home, event: &str, delay: Duration) -> String {
-    let target: NaiveDateTime = Utc::now().naive_utc() + delay;
+    let target: NaiveDateTime = (Utc::now().naive_utc() + delay)
+        .duration_round(Duration::minutes(1))
+        .unwrap();
     for days in [0, -1, 1] {
         let date = target.date() + Duration::days(days);
-        let listed = home.run(&[
-            "--no-geolocation",
-            "--latitude",
-            "0",
-            "--longitude",
-            "0",
-            "-t",
-            "UTC",
-            "prayers",
-            "-d",
-            &date.to_string(),
-        ]);
-        let mut at_zero =
-            date.and_time(time_of(listed.success(), event)) - date.and_time(Default::default());
+        let listed = |longitude: &str| {
+            let place = ["--no-geolocation", "--latitude", "0", "--longitude"];
+            let asked = ["-t", "UTC", "prayers", "-d", &date.to_string()];
+            let output = home.run(&[&place[..], &[longitude], &asked].concat());
+            time_of(output.success(), event)
+        };
+        let mut at_zero = date.and_time(listed("0")) - date.and_time(Default::default());
         // Midnight at longitude 0 falls on either side of the end of its day
         if event == "Midnight" && at_zero < Duration::hours(12) {
             at_zero += Duration::days(1);
         }
         let ahead = at_zero - (target - date.and_time(Default::default()));
-        let degrees = ahead.num_seconds() as f64 / 240.;
+        let mut degrees = ahead.num_seconds() as f64 / 240.;
         if (-180.0..180.0).contains(&degrees) {
+            // The sun moves a little between two longitudes, enough to change the minute
+            let late = (listed(&format!("{degrees:.4}")) - target.time()).num_minutes();
+            degrees += late.signum() as f64 / 8.;
             return format!("{degrees:.4}");
         }
     }

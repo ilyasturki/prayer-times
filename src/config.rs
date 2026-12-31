@@ -2,14 +2,16 @@ use std::path;
 
 use crate::arguments::Commands;
 use crate::event::Event;
+use crate::high_latitude::HighLatitude;
 use crate::location::Location;
 use crate::location::{current_location, wait_for_location};
 use crate::madhab::Madhab;
-use crate::method::{MethodVariant, ParamValue};
+use crate::method::{Method, MethodVariant, ParamValue};
 use crate::notification::notify_stopped;
 use crate::notification_urgency::NotifUrgency;
+use crate::zone::Zone;
 use crate::Arguments;
-use chrono::{Local, NaiveDate, NaiveDateTime, NaiveTime, Offset, TimeZone, Utc};
+use chrono::{NaiveDate, NaiveDateTime, NaiveTime, Offset, TimeZone, Utc};
 use notify_rust::Urgency;
 use serde::de::Error as _;
 use serde::Serialize;
@@ -18,6 +20,7 @@ use std::fmt::Display;
 use std::fs;
 use std::io::ErrorKind;
 use std::str::FromStr;
+use std::sync::OnceLock;
 use strum::IntoEnumIterator;
 
 #[derive(Serialize, Deserialize, Clone, Default)]
@@ -37,6 +40,11 @@ struct PrayerConfig {
     maghrib_mod: i8,
     #[serde(deserialize_with = "minutes")]
     isha_mod: i8,
+    #[serde(
+        deserialize_with = "optional_name_in_any_case",
+        skip_serializing_if = "Option::is_none"
+    )]
+    high_latitude: Option<HighLatitude>,
 }
 #[derive(Serialize, Deserialize, Clone)]
 #[serde(default, deny_unknown_fields)]
@@ -58,6 +66,8 @@ pub struct Config {
     no_geolocation: bool,
     prayer: PrayerConfig,
     notification: NotificationConfig,
+    #[serde(skip)]
+    zone: OnceLock<Zone>,
 }
 
 impl Default for NotificationConfig {
@@ -125,6 +135,7 @@ impl Config {
                 asr_mod: args.asr_mod.unwrap_or(config.prayer.asr_mod),
                 maghrib_mod: args.maghrib_mod.unwrap_or(config.prayer.maghrib_mod),
                 isha_mod: args.isha_mod.unwrap_or(config.prayer.isha_mod),
+                high_latitude: args.high_latitude.or(config.prayer.high_latitude),
             },
             notification: NotificationConfig {
                 notify_before: args
@@ -134,6 +145,7 @@ impl Config {
                 urgency: args.urgency.clone().unwrap_or(config.notification.urgency),
                 interval,
             },
+            zone: OnceLock::new(),
         }
     }
 
@@ -150,26 +162,27 @@ impl Config {
         0.
     }
 
-    fn tz(&self) -> Option<chrono_tz::Tz> {
-        self.timezone.as_deref()?.parse().ok()
+    pub fn zone(&self) -> &Zone {
+        self.zone
+            .get_or_init(|| Zone::load(self.timezone.as_deref()))
     }
 
     // UTC offset in hours, fractional for zones like Asia/Kolkata (+05:30)
     pub fn timezone_offset(&self, date: NaiveDate) -> f64 {
-        match self.tz() {
-            Some(tz) => utc_offset_hours(&tz, date),
-            None => utc_offset_hours(&Local, date),
-        }
+        self.zone().noon_offset_hours(date)
     }
 
-    // Wall-clock time in the configured timezone, the frame prayer times are computed in
+    // Wall-clock time in the configured timezone
     pub fn now(&self) -> NaiveDateTime {
-        match self.tz() {
-            Some(tz) => Utc::now().with_timezone(&tz).naive_local(),
-            None => Local::now().naive_local(),
-        }
+        self.zone().local_time(Utc::now())
     }
 
+    pub fn method(&self) -> &'static Method {
+        self.prayer.method.get()
+    }
+    pub fn high_latitude(&self) -> Option<HighLatitude> {
+        self.prayer.high_latitude
+    }
     pub fn fajr_param(&self) -> ParamValue {
         self.prayer.method.get().params.fajr
     }
@@ -290,6 +303,14 @@ where
 {
     let value = String::deserialize(deserializer)?;
     parse_name(&value).map_err(|err| D::Error::custom(format!("unknown value `{value}`, {err}")))
+}
+
+fn optional_name_in_any_case<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: FromStr + IntoEnumIterator + Display,
+{
+    name_in_any_case(deserializer).map(Some)
 }
 
 pub(crate) fn parse_timezone(value: &str) -> Result<String, String> {
@@ -545,6 +566,7 @@ mod tests {
             asr_mod: Some(15),
             maghrib_mod: Some(-20),
             isha_mod: Some(25),
+            high_latitude: None,
             notify_before: None,
             icon: None,
             urgency: None,

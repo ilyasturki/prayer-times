@@ -3,6 +3,7 @@ mod calculations;
 mod config;
 mod daemon;
 mod event;
+mod high_latitude;
 mod location;
 mod madhab;
 mod method;
@@ -10,13 +11,17 @@ mod notification;
 mod notification_urgency;
 mod prayer;
 mod prayers;
+mod ramadan;
+mod zone;
 
+#[cfg(test)]
+mod reference_tests;
 #[cfg(test)]
 mod test_util;
 
 use self::{
     arguments::generation::generate, arguments::Arguments, arguments::Commands, config::Config,
-    madhab::Madhab, notification::notify_prayer,
+    madhab::Madhab, notification::notify_prayer, prayer::Prayer,
 };
 
 use clap::{CommandFactory, Parser};
@@ -54,16 +59,19 @@ fn main() {
         Commands::Previous => {
             let config = Config::new(&args);
             let prayer = prayers::current(&config).previous();
+            warn_estimated(&prayer);
             println!("{}", prayer.text_time());
         }
         Commands::Current => {
             let config = Config::new(&args);
             let prayer = prayers::current(&config);
+            warn_estimated(&prayer);
             println!("{}", prayer.text_time());
         }
         Commands::Next => {
             let config = Config::new(&args);
             let prayer = prayers::next(&config);
+            warn_estimated(&prayer);
             println!("{}", prayer.text_next());
         }
         Commands::Prayers(list_prayers_args) => {
@@ -81,6 +89,7 @@ fn main() {
                 prayers::list_prayers(&config)
             };
 
+            warn_estimated(&prayer_list[0]);
             for prayer in prayer_list {
                 println!("{}", prayer.text_time());
             }
@@ -110,5 +119,14 @@ fn main() {
             }
         }
         Commands::GenerateShell => generate(),
+    }
+}
+
+fn warn_estimated(prayer: &Prayer) {
+    if prayer.estimated() {
+        eprintln!(
+            "Estimated: the sun does not both rise and set here on {}, times follow Mecca's day",
+            prayer.day()
+        );
     }
 }

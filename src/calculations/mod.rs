@@ -1,5 +1,7 @@
-use crate::{config::Config, event::Event, method::ParamValue};
-use chrono::{Datelike, Days, NaiveDate, NaiveDateTime, NaiveTime};
+use crate::high_latitude::HighLatitude;
+use crate::method::{ParamValue, Rounding};
+use crate::{config::Config, event::Event, ramadan::is_ramadan};
+use chrono::{DateTime, Datelike, Duration, NaiveDate, NaiveTime, Utc};
 
 mod math;
 
@@ -35,9 +37,49 @@ pub(crate) fn julian_day(date: NaiveDate) -> f64 {
     f64::from(b / 4 + c / 12 - 3 * e / 4 + day - 32075)
 }
 
-#[derive(Clone)]
-pub struct AstronomicalMeasures {
-    date: NaiveDate,
+const MECCA_LATITUDE: f64 = 21.4225;
+const MECCA_LONGITUDE: f64 = 39.8262;
+// Depression of the sun's centre at sunrise and sunset: refraction and its radius
+const HORIZON: f64 = 0.833;
+
+#[derive(Clone, Copy)]
+struct Sun {
+    declination: f64,
+    equation_of_time: f64,
+}
+
+impl Sun {
+    // https://praytimes.org/calculation#astronomical_measures
+    fn on(date: NaiveDate) -> Self {
+        Self::at(julian_day(date) - 2_451_545.0)
+    }
+
+    // d counts days from 2000-01-01 12:00 UTC
+    fn at(d: f64) -> Self {
+        let g = normalize_degrees(357.529 + 0.985_600_28 * d);
+        let q = normalize_degrees(280.459 + 0.985_647_36 * d);
+        let l = normalize_degrees(q + 1.915 * math::dsin(g) + 0.020 * math::dsin(2. * g));
+        let e = 23.439 - 0.000_000_36 * d;
+        let ra = math::darctan2(math::dcos(e) * math::dsin(l), math::dcos(l)) / 15.;
+
+        Self {
+            declination: math::darcsin(math::dsin(e) * math::dsin(l)),
+            equation_of_time: normalize_hours(q / 15. - normalize_hours(ra) + 12.) - 12.,
+        }
+    }
+
+    // Hours between solar noon and the sun standing at this altitude, if it ever does
+    fn hours_from_noon(&self, altitude: f64, latitude: f64) -> Option<f64> {
+        let numerator = math::dsin(altitude) - math::dsin(latitude) * math::dsin(self.declination);
+        let denominator = math::dcos(latitude) * math::dcos(self.declination);
+        let angle = math::darccos(numerator / denominator);
+        angle.is_finite().then_some(angle / 15.)
+    }
+}
+
+// Hours from solar noon, the method's margins included
+#[derive(Clone, Copy)]
+struct Day {
     fajr: f64,
     sunrise: f64,
     dhuhr: f64,
@@ -46,91 +88,169 @@ pub struct AstronomicalMeasures {
     maghrib: f64,
     isha: f64,
     midnight: f64,
-    // third_of_night: f64,
+}
+
+impl Day {
+    // None when the sun does not both rise and set
+    fn new(date: NaiveDate, latitude: f64, longitude: f64, config: &Config) -> Option<Self> {
+        let method = config.method();
+        let sun = Sun::on(date);
+        // Hours from solar noon to an altitude, before noon when side is -1 and after when 1
+        let reach = |altitude: f64, side: f64| {
+            let mut hours = sun.hours_from_noon(altitude, latitude)?;
+            if method.sun_at_each_event {
+                for _ in 0..2 {
+                    let from_noon_utc = side * hours - longitude / 15.;
+                    let then = Sun::at(julian_day(date) - 2_451_545.0 + from_noon_utc / 24.);
+                    let Some(there) = then.hours_from_noon(altitude, latitude) else {
+                        break;
+                    };
+                    hours = there - side * (then.equation_of_time - sun.equation_of_time);
+                }
+            }
+            Some(hours)
+        };
+        let morning = reach(-HORIZON, -1.)?;
+        let evening = reach(-HORIZON, 1.)?;
+        let night = 24. - morning - evening;
+        let ramadan = is_ramadan(date);
+
+        let limit = |angle: f64, russian_portion: f64, side: f64| {
+            let portion = match config.high_latitude() {
+                Some(rule) => rule.night_portion(angle),
+                None if method.russian_summer => russian_portion,
+                None => HighLatitude::Angle.night_portion(angle),
+            };
+            (if side < 0. { morning } else { evening }) + portion * night
+        };
+        // Hours from noon to a twilight angle, no further from the horizon than the night allows
+        let twilight = |angle: f64, russian_portion: f64, side: f64| {
+            let limit = limit(angle, russian_portion, side);
+            reach(-angle, side).map_or(limit, |hours| hours.min(limit))
+        };
+
+        let [fajr_bias, sunrise_bias, dhuhr_bias, asr_bias, maghrib_bias, isha_bias] =
+            match method.rounding {
+                Rounding::Nearest => [0.; 6],
+                Rounding::Up => [0.5; 6],
+                Rounding::UpSunriseDown => [0.5, -0.5, 0.5, 0.5, 0.5, 0.5],
+            };
+        let [fajr_margin, sunrise_margin, dhuhr_margin, asr_margin, maghrib_margin, isha_margin] =
+            method.margins;
+        let hours = |minutes: f64| minutes / 60.;
+
+        let sunrise = -morning + hours(sunrise_margin + sunrise_bias);
+        let fajr = match config.fajr_param() {
+            ParamValue::Angle(angle) => -twilight(angle, 0.30, -1.),
+            ParamValue::Minutes(minutes) => -morning - hours(minutes.into()),
+        };
+        let fajr = (fajr + hours(fajr_margin + fajr_bias)).min(sunrise);
+        let dhuhr = hours(dhuhr_margin + dhuhr_bias);
+
+        let asr = {
+            let shadow = f64::from(config.shadow_multiplier());
+            let altitude = math::darccot(shadow + math::dtan((latitude - sun.declination).abs()));
+            // A sun that barely clears the horizon casts no measurable shadow
+            reach(altitude, 1.).unwrap_or(evening / 2.).min(evening)
+        };
+        let asr = (asr + hours(asr_margin + asr_bias)).max(dhuhr);
+
+        let ramadan_maghrib = if ramadan { method.ramadan_maghrib } else { 0. };
+        let maghrib = method
+            .maghrib_angle
+            .map_or(evening, |angle| twilight(angle, 0.25, 1.));
+        let maghrib = (maghrib + hours(maghrib_margin + maghrib_bias + ramadan_maghrib)).max(asr);
+
+        let midnight = if method.midnight_to_fajr {
+            (evening + 24. + fajr) / 2.
+        } else {
+            (evening + 24. - morning) / 2.
+        };
+        let isha = match config.isha_param() {
+            ParamValue::Angle(angle) => {
+                twilight(angle, russian_isha_portion(date), 1.) + hours(isha_margin + isha_bias)
+            }
+            ParamValue::Minutes(minutes) => {
+                let minutes = method.ramadan_isha.filter(|_| ramadan).unwrap_or(minutes);
+                let isha = maghrib + hours(minutes.into());
+                // In a night shorter than the interval Isha would fall after Fajr
+                if isha < 24. + fajr {
+                    isha
+                } else {
+                    midnight
+                }
+            }
+        }
+        .max(maghrib);
+
+        Some(Self {
+            fajr,
+            sunrise,
+            dhuhr,
+            asr,
+            sunset: evening + hours(maghrib_bias),
+            maghrib,
+            isha,
+            midnight,
+        })
+    }
+}
+
+// Fitted on the 2026 monthly tables of the Spiritual Administration of Muslims of Russia
+fn russian_isha_portion(date: NaiveDate) -> f64 {
+    let on = |month, day| NaiveDate::from_ymd_opt(date.year(), month, day).unwrap_or(date);
+    let ramp = |from: NaiveDate, to: NaiveDate| {
+        (date - from).num_days() as f64 / (to - from).num_days() as f64
+    };
+    let extra = if date < on(4, 27) || date > on(8, 4) {
+        0.
+    } else if date < on(6, 2) {
+        ramp(on(4, 27), on(6, 2))
+    } else if date <= on(6, 29) {
+        1.
+    } else {
+        ramp(on(8, 4), on(6, 29))
+    };
+    0.25 + 0.05 * extra
+}
+
+#[derive(Clone)]
+pub struct AstronomicalMeasures {
+    date: NaiveDate,
+    // Hours from 00:00 UTC of the date
+    noon: f64,
+    day: Day,
+    estimated: bool,
 }
 impl AstronomicalMeasures {
     pub fn new(date: NaiveDate, config: &Config) -> Self {
-        // https://praytimes.org/calculation#astronomical_measures
-        let (declination_of_sun, equation_of_time) = {
-            let julian_day = julian_day(date);
-
-            let d = julian_day - 2_451_545.0;
-
-            let g = normalize_degrees(357.529 + 0.985_600_28 * d);
-            let q = normalize_degrees(280.459 + 0.985_647_36 * d);
-            let l = normalize_degrees(q + 1.915 * math::dsin(g) + 0.020 * math::dsin(2. * g));
-            let e = 23.439 - 0.000_000_36 * d;
-            let ra = math::darctan2(math::dcos(e) * math::dsin(l), math::dcos(l)) / 15.;
-
-            let declination_of_sun = math::darcsin(math::dsin(e) * math::dsin(l));
-            let equation_of_time = q / 15. - normalize_hours(ra);
-            // println!("dec: {}, eq: {}", declination_of_sun, equation_of_time);
-
-            (declination_of_sun, equation_of_time)
-        };
-
-        let solar_hour_angle = |angle: f64| -> f64 {
-            let numerator =
-                -math::dsin(angle) - math::dsin(config.lat()) * math::dsin(declination_of_sun);
-            let denominator = math::dcos(config.lat()) * math::dcos(declination_of_sun);
-            1. / 15. * math::darccos(numerator / denominator)
-        };
-
         // https://praytimes.org/calculation#dhuhr
-        let dhuhr = {
-            let a = 12. + config.timezone_offset(date);
-            let b = config.lon() / 15.;
-            let c = equation_of_time;
-            // Kiritimati, Samoa and Tonga keep a date a day ahead of their longitude's
-            let day = 24. * ((config.timezone_offset(date) - b) / 24.).round();
-            a - b - c - day
-        };
-        // https://praytimes.org/calculation#asr
-        let asr = {
-            let t = f64::from(config.shadow_multiplier());
-            let i = math::darccot(t + math::dtan((config.lat() - declination_of_sun).abs()));
-            // let i = math::darccot(t + math::dtan(config.lat() - declination_of_sun));
-            let a = math::dsin(i) - math::dsin(config.lat()) * math::dsin(declination_of_sun);
-            let b = math::dcos(config.lat()) * math::dcos(declination_of_sun);
-            1. / 15. * math::darccos(a / b)
+        let offset = config.timezone_offset(date);
+        let equation_of_time = Sun::on(date).equation_of_time;
+        let noon = normalize_hours(12. + offset - config.lon() / 15. - equation_of_time) - offset;
+
+        let (mut day, estimated) = match Day::new(date, config.lat(), config.lon(), config) {
+            Some(day) => (day, false),
+            // Where the sun never rises or never sets, mosques keep Mecca's intervals around local noon
+            None => (
+                Day::new(date, MECCA_LATITUDE, MECCA_LONGITUDE, config)
+                    .expect("The sun rises and sets in Mecca"),
+                true,
+            ),
         };
 
-        // https://praytimes.org/calculation#sunrisesunset
-        let sunrise = dhuhr - solar_hour_angle(0.833);
-        let sunset = dhuhr + solar_hour_angle(0.833);
-        let full_sunrise = if sunrise < sunset {
-            sunrise + 24.
-        } else {
-            sunrise
-        };
-        let diff_night = full_sunrise - sunset;
-
-        let fajr = {
-            let fajr_param = config.fajr_param();
-            match fajr_param {
-                ParamValue::Angle(angle) => dhuhr - solar_hour_angle(angle),
-                ParamValue::Minutes(minutes) => dhuhr - f64::from(minutes) / 60.,
-            }
-        };
-        let isha = {
-            let isha_param = config.isha_param();
-            match isha_param {
-                ParamValue::Angle(angle) => dhuhr + solar_hour_angle(angle),
-                ParamValue::Minutes(minutes) => sunset + f64::from(minutes) / 60.,
-            }
-        };
+        // The user's own minutes come last, so that nothing else moves with them
+        day.fajr += config.offset(Event::Fajr);
+        day.dhuhr += config.offset(Event::Dhuhr);
+        day.asr += config.offset(Event::Asr);
+        day.maghrib += config.offset(Event::Maghrib);
+        day.isha += config.offset(Event::Isha);
 
         Self {
             date,
-            sunrise,
-            fajr: fajr + config.offset(Event::Fajr),
-            dhuhr: dhuhr + config.offset(Event::Dhuhr),
-            asr: dhuhr + asr + config.offset(Event::Asr),
-            sunset,
-            maghrib: sunset + config.offset(Event::Maghrib),
-            isha: isha + config.offset(Event::Isha),
-            midnight: sunset + 0.5 * diff_night,
-            // third_of_night: sunset + 0.75 * diff_night,
+            noon,
+            day,
+            estimated,
         }
     }
 
@@ -138,46 +258,25 @@ impl AstronomicalMeasures {
         self.date
     }
 
-    fn raw_time(&self, event: Event) -> f64 {
-        match event {
-            Event::Fajr => self.fajr,
-            Event::Sunrise => self.sunrise,
-            Event::Dhuhr => self.dhuhr,
-            Event::Asr => self.asr,
-            Event::Sunset => self.sunset,
-            Event::Maghrib => self.maghrib,
-            Event::Isha => self.isha,
-            Event::Midnight => self.midnight,
-        }
+    pub fn estimated(&self) -> bool {
+        self.estimated
     }
 
-    pub fn date_time(&self, event: Event) -> NaiveDateTime {
-        let time = self.raw_time(event);
-
-        // darccos/darcsin return NaN at extreme latitudes where the sun doesn't
-        // reach the required altitude. Fall back to midnight so the program
-        // keeps running; the caller's UI will still display the affected event.
-        if !time.is_finite() {
-            return NaiveDateTime::new(self.date(), NaiveTime::MIN);
-        }
-
-        let seconds = (time.rem_euclid(24.) * 3600.).clamp(0.0, 86_399.0) as u32;
-        let naive_time =
-            NaiveTime::from_num_seconds_from_midnight_opt(seconds, 0).unwrap_or(NaiveTime::MIN);
-
-        let time_shift = (time / 24.).floor();
-        let date = if time_shift >= 1. {
-            self.date()
-                .checked_add_days(Days::new(time_shift as u64))
-                .unwrap_or_else(|| self.date())
-        } else if time_shift < 0. {
-            self.date()
-                .checked_sub_days(Days::new(-time_shift as u64))
-                .unwrap_or_else(|| self.date())
-        } else {
-            self.date()
+    // Rounded to the minute, as official timetables are
+    pub fn instant(&self, event: Event) -> DateTime<Utc> {
+        let day = &self.day;
+        let from_noon = match event {
+            Event::Fajr => day.fajr,
+            Event::Sunrise => day.sunrise,
+            Event::Dhuhr => day.dhuhr,
+            Event::Asr => day.asr,
+            Event::Sunset => day.sunset,
+            Event::Maghrib => day.maghrib,
+            Event::Isha => day.isha,
+            Event::Midnight => day.midnight,
         };
-        NaiveDateTime::new(date, naive_time)
+        let minutes = ((self.noon + from_noon) * 60.).round() as i64;
+        self.date.and_time(NaiveTime::MIN).and_utc() + Duration::minutes(minutes)
     }
 }
 
@@ -189,7 +288,7 @@ mod tests {
     use crate::event::Event;
     use crate::madhab::Madhab;
     use crate::method::MethodVariant;
-    use chrono::{NaiveDate, NaiveTime};
+    use chrono::NaiveDate;
 
     #[test]
     fn test_positive_mod_handles_negative() {
@@ -238,6 +337,7 @@ mod tests {
             asr_mod: None,
             maghrib_mod: None,
             isha_mod: None,
+            high_latitude: None,
             notify_before: None,
             icon: None,
             urgency: None,
@@ -245,45 +345,20 @@ mod tests {
         Config::merge(&args, Config::default())
     }
 
-    // At extreme polar latitudes near solstice, darccos returns NaN because the
-    // sun never reaches the required altitude. The date_time fallback at
-    // calculations/mod.rs should return NaiveTime::MIN on the input date so the
-    // caller's UI has something to display instead of the process crashing.
     #[test]
-    fn test_date_time_fallback_on_non_finite() {
-        let config = config_at(85.0, 0.0);
+    fn test_polar_night_keeps_the_intervals_of_mecca() {
         let date = NaiveDate::from_ymd_opt(2024, 12, 21).unwrap();
-        let measures = AstronomicalMeasures::new(date, &config);
+        let measures = AstronomicalMeasures::new(date, &config_at(85.0, 0.0));
+        assert!(measures.estimated());
 
-        let fajr = measures.date_time(Event::Fajr);
-        assert_eq!(fajr.date(), date);
-        assert_eq!(fajr.time(), NaiveTime::MIN);
-    }
-
-    // For a normal config, every event's date_time must be a valid NaiveDateTime
-    // (no panics from the seconds clamp / day-shift arithmetic).
-    #[test]
-    fn test_date_time_finite_for_normal_config() {
-        let config = config_at(48.8566, 2.3522);
-        let date = NaiveDate::from_ymd_opt(2025, 6, 15).unwrap();
-        let measures = AstronomicalMeasures::new(date, &config);
-
-        for event in [
-            Event::Fajr,
-            Event::Sunrise,
-            Event::Dhuhr,
-            Event::Asr,
-            Event::Sunset,
-            Event::Maghrib,
-            Event::Isha,
-            Event::Midnight,
-        ] {
-            let dt = measures.date_time(event);
-            let offset = dt.signed_duration_since(date.and_time(NaiveTime::MIN));
-            assert!(
-                offset.num_hours().abs() < 48,
-                "event {event} produced out-of-range datetime {dt}"
-            );
+        let mecca = AstronomicalMeasures::new(date, &config_at(21.4225, 39.8262));
+        assert!(!mecca.estimated());
+        for event in Event::list() {
+            let from_dhuhr = |measures: &AstronomicalMeasures| {
+                measures.instant(event) - measures.instant(Event::Dhuhr)
+            };
+            let difference = from_dhuhr(&measures) - from_dhuhr(&mecca);
+            assert!(difference.num_minutes().abs() <= 1, "{event}");
         }
     }
 }

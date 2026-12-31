@@ -36,6 +36,12 @@ fn title(event: Event) -> String {
 }
 
 pub fn notify_prayer(prayer: &Prayer, config: &Config) {
+    if prayer.estimated() {
+        log::warn!(
+            "{} is estimated from Mecca's day: the sun does not both rise and set here",
+            prayer.event()
+        );
+    }
     let summary = title(prayer.event());
     send_notification(&summary, "", config.urgency(), &config.icon());
 }

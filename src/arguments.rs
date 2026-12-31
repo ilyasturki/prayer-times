@@ -3,6 +3,7 @@ pub mod generation;
 use std::path::PathBuf;
 
 use crate::config::{check_latitude, check_longitude, parse_name, parse_timezone};
+use crate::high_latitude::HighLatitude;
 use crate::madhab::Madhab;
 use crate::method::MethodVariant;
 use crate::notification_urgency::NotifUrgency;
@@ -63,6 +64,10 @@ pub struct Arguments {
     /// Minutes to add or remove to the Isha time
     #[arg(long, allow_hyphen_values = true)]
     pub isha_mod: Option<i8>,
+
+    /// Limit on Fajr and Isha where nights are short or twilight never ends: angle, middle or seventh [default: angle]
+    #[arg(long, value_parser = parse_name::<HighLatitude>)]
+    pub high_latitude: Option<HighLatitude>,
 
     /// Show notification 10 minutes before prayer time [default: false]
     #[arg(long)]
