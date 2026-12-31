@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+**Nix users:** change `github:Yasso9/prayer-times` to `github:ilyasturki/prayer-times` in your flake inputs: another account now holds the old name.
+
+### Fixed
+
+- The project's links, the AUR packages, the Nix instructions and the service file point to `github.com/ilyasturki/prayer-times`.
+
 ## [0.4.5] - 2026-11-26
 
 ### Fixed

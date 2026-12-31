@@ -27,7 +27,7 @@ Add the flake input to your NixOS configuration:
 ```nix
 # flake.nix
 {
-  inputs.prayer-times.url = "github:Yasso9/prayer-times";
+  inputs.prayer-times.url = "github:ilyasturki/prayer-times";
 
   outputs = { nixpkgs, prayer-times, ... }: {
     # Option 1: Add the package directly
@@ -47,7 +47,7 @@ Add the flake input to your NixOS configuration:
 Or run it directly without installing:
 
 ```sh
-nix run github:Yasso9/prayer-times
+nix run github:ilyasturki/prayer-times
 ```
 
 ### Cargo (crates.io)
@@ -60,14 +60,14 @@ No system libraries are needed at build time. A running D-Bus session bus is nee
 
 ### Pre-built binary
 
-Download the Linux `x86_64` or `aarch64` binary for your architecture from the [latest release](https://github.com/Yasso9/prayer-times/releases/latest) and place it somewhere on your `PATH`.
+Download the Linux `x86_64` or `aarch64` binary for your architecture from the [latest release](https://github.com/ilyasturki/prayer-times/releases/latest) and place it somewhere on your `PATH`.
 
 ### Manual
 
 Clone the repository and build the executable. You should have `cargo` installed:
 
 ```sh
-git clone https://github.com/Yasso9/prayer-times
+git clone https://github.com/ilyasturki/prayer-times
 cd prayer-times
 cargo build --release
 ```

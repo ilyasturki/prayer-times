@@ -1,6 +1,6 @@
 [Unit]
 Description=Islamic prayer times notifications
-Documentation=https://github.com/Yasso9/prayer-times
+Documentation=https://github.com/ilyasturki/prayer-times
 After=graphical-session.target
 PartOf=graphical-session.target
 

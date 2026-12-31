@@ -132,7 +132,7 @@ jobs:
                   pkgrel=1
                   pkgdesc="Islamic Prayer Times Information and Notifications"
                   arch=('x86_64' 'aarch64')
-                  url="https://github.com/Yasso9/prayer-times"
+                  url="https://github.com/ilyasturki/prayer-times"
                   license=('MIT')
                   depends=('gcc-libs' 'glibc')
                   optdepends=('dbus: desktop notifications')
@@ -233,7 +233,7 @@ jobs:
                   pkgrel=1
                   pkgdesc="Islamic Prayer Times Information and Notifications"
                   arch=('x86_64' 'aarch64')
-                  url="https://github.com/Yasso9/prayer-times"
+                  url="https://github.com/ilyasturki/prayer-times"
                   license=('MIT')
                   depends=('gcc-libs' 'glibc')
                   optdepends=('dbus: desktop notifications')
