@@ -18,6 +18,10 @@ pub struct Location {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+#[serde(
+    expecting = "a [location] section with lat and lon on the lines below it, \
+                     such as lat = 48.8566 and lon = 2.3522"
+)]
 struct WrittenLocation {
     #[serde(default, deserialize_with = "latitude")]
     lat: Option<f64>,
@@ -39,12 +43,16 @@ impl TryFrom<WrittenLocation> for Location {
 }
 
 fn latitude<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<f64>, D::Error> {
-    let value = f64::deserialize(deserializer)?;
+    let value = f64::deserialize(deserializer).map_err(|_| {
+        D::Error::custom("expected a number with a dot and no quotes, such as 48.8566")
+    })?;
     check_latitude(value).map(Some).map_err(D::Error::custom)
 }
 
 fn longitude<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<f64>, D::Error> {
-    let value = f64::deserialize(deserializer)?;
+    let value = f64::deserialize(deserializer).map_err(|_| {
+        D::Error::custom("expected a number with a dot and no quotes, such as 2.3522")
+    })?;
     check_longitude(value).map(Some).map_err(D::Error::custom)
 }
 

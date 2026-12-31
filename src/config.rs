@@ -25,6 +25,10 @@ use strum::IntoEnumIterator;
 
 #[derive(Serialize, Deserialize, Clone, Default)]
 #[serde(default, deny_unknown_fields)]
+#[serde(
+    expecting = "a [prayer] section, with its settings on the lines below it, \
+                     such as method = \"MWL\""
+)]
 struct PrayerConfig {
     #[serde(deserialize_with = "name_in_any_case")]
     method: MethodVariant,
@@ -48,10 +52,16 @@ struct PrayerConfig {
 }
 #[derive(Serialize, Deserialize, Clone)]
 #[serde(default, deny_unknown_fields)]
+#[serde(
+    expecting = "a [notification] section, with its settings on the lines below it, \
+                     such as interval = 20"
+)]
 struct NotificationConfig {
+    #[serde(deserialize_with = "true_or_false")]
     notify_before: bool,
     #[serde(deserialize_with = "name_in_any_case")]
     urgency: NotifUrgency,
+    #[serde(deserialize_with = "file_path")]
     icon: path::PathBuf,
     #[serde(deserialize_with = "seconds")]
     interval: u64,
@@ -62,7 +72,10 @@ pub struct Config {
     location: Option<Location>,
     #[serde(deserialize_with = "known_timezone")]
     timezone: Option<String>,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[serde(
+        deserialize_with = "true_or_false",
+        skip_serializing_if = "std::ops::Not::not"
+    )]
     no_geolocation: bool,
     prayer: PrayerConfig,
     notification: NotificationConfig,
@@ -301,8 +314,12 @@ where
     D: Deserializer<'de>,
     T: FromStr + IntoEnumIterator + Display,
 {
-    let value = String::deserialize(deserializer)?;
-    parse_name(&value).map_err(|err| D::Error::custom(format!("unknown value `{value}`, {err}")))
+    let value = toml::Value::deserialize(deserializer)?;
+    let written = value
+        .as_str()
+        .map_or_else(|| value.to_string(), str::to_string);
+    parse_name(&written)
+        .map_err(|err| D::Error::custom(format!("unknown value `{written}`, {err}")))
 }
 
 fn optional_name_in_any_case<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
@@ -324,8 +341,20 @@ pub(crate) fn parse_timezone(value: &str) -> Result<String, String> {
 }
 
 fn known_timezone<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
-    let value = String::deserialize(deserializer)?;
+    let value = String::deserialize(deserializer).map_err(|_| {
+        D::Error::custom("expected a timezone name in quotes, such as \"Europe/Paris\"")
+    })?;
     parse_timezone(&value).map(Some).map_err(D::Error::custom)
+}
+
+fn true_or_false<'de, D: Deserializer<'de>>(deserializer: D) -> Result<bool, D::Error> {
+    bool::deserialize(deserializer)
+        .map_err(|_| D::Error::custom("expected true or false, without quotes"))
+}
+
+fn file_path<'de, D: Deserializer<'de>>(deserializer: D) -> Result<path::PathBuf, D::Error> {
+    path::PathBuf::deserialize(deserializer)
+        .map_err(|_| D::Error::custom("expected a file path in quotes"))
 }
 
 fn minutes<'de, D: Deserializer<'de>>(deserializer: D) -> Result<i8, D::Error> {

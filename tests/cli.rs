@@ -200,7 +200,7 @@ fn a_wrong_settings_file_stops_every_command_that_computes_times() {
         (
             "[notification]\nnotify_before = \"yes\"",
             "line 2",
-            &["boolean"],
+            &["true or false"],
         ),
     ];
     for &(config, line, words) in cases {
@@ -367,7 +367,108 @@ fn neither_service_unit_restarts_on_a_wrong_setting() {
     let unit = read("contrib/prayer-times.service");
     assert!(unit.contains("\nRestart=on-failure\n"));
     assert!(unit.contains("\nRestartPreventExitStatus=1 2\n"));
+    // The published crate, marked by this file, leaves the flake out
+    if std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml.orig")).exists() {
+        return;
+    }
     let module = read("flake.nix");
     assert!(module.contains("Restart = \"on-failure\";"));
     assert!(module.contains("RestartPreventExitStatus = \"1 2\";"));
+}
+
+#[test]
+fn a_value_of_the_wrong_kind_is_explained_in_plain_words() {
+    let home = Home::new("plain-words");
+    let cases: &[(&str, &str, &[&str])] = &[
+        (
+            "[location]\nlat = \"48,8\"\nlon = 2",
+            "line 2",
+            &["number", "48.8566"],
+        ),
+        (
+            "[location]\nlat = 2\nlon = true",
+            "line 3",
+            &["number", "2.3522"],
+        ),
+        (
+            "location = \"Paris\"",
+            "line 1",
+            &["[location]", "lat = 48.8566", "lon = 2.3522"],
+        ),
+        ("prayer = 3", "line 1", &["[prayer]", "method = \"MWL\""]),
+        (
+            "notification = 3",
+            "line 1",
+            &["[notification]", "interval = 20"],
+        ),
+        (
+            "[notification]\nnotify_before = \"yes\"",
+            "line 2",
+            &["true or false"],
+        ),
+        ("no_geolocation = 1", "line 1", &["true or false"]),
+        (
+            "[notification]\ninterval = -1",
+            "line 2",
+            &["seconds, 1 or more"],
+        ),
+        (
+            "[prayer]\nfajr_mod = 300",
+            "line 2",
+            &["minutes from -128 to 127"],
+        ),
+        ("[prayer]\nmethod = 3", "line 2", &["MWL", "TURKEY"]),
+        ("[prayer]\nmadhab = 1", "line 2", &["Shafi", "Hanafi"]),
+        (
+            "[prayer]\nhigh_latitude = 1",
+            "line 2",
+            &["angle", "seventh"],
+        ),
+        (
+            "[notification]\nurgency = true",
+            "line 2",
+            &["Low", "Critical"],
+        ),
+        ("timezone = 1", "line 1", &["Europe/Paris"]),
+        ("[notification]\nicon = 3", "line 2", &["file path"]),
+    ];
+    const INTERNAL: [&str; 9] = [
+        "f64",
+        "u64",
+        "i8",
+        "struct",
+        "Config",
+        "WrittenLocation",
+        "boolean",
+        "a string",
+        "path string",
+    ];
+    for &(config, line, words) in cases {
+        home.write(config);
+        let output = home.run(&paris(&["next"]));
+        let message = output.refused(1);
+        let path = home.config_path();
+        for word in words.iter().chain([&line, &path.to_str().unwrap()]) {
+            assert!(
+                message.contains(word),
+                "{config:?}: no {word:?} in {message}"
+            );
+        }
+        // The temp path is the only part allowed to hold anything
+        let said = message.replace(path.to_str().unwrap(), "");
+        for word in INTERNAL {
+            assert!(!said.contains(word), "{config:?}: {word:?} in {said}");
+        }
+    }
+}
+
+#[test]
+fn a_coordinate_may_start_with_a_dot_after_the_minus() {
+    let home = Home::new("minus-dot");
+    let prayers = |value: &str| {
+        let place = ["--no-geolocation", "-l", value, "-L", value, "-t", "UTC"];
+        let output = home.run(&[&place[..], &["prayers", "-d", "2026-03-01"]].concat());
+        output.success().to_string()
+    };
+    assert_eq!(prayers("-.5"), prayers("-0.5"));
 }

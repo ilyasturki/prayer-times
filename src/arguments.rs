@@ -22,11 +22,11 @@ pub struct Arguments {
 
     /// Latitude. Defaults to the current location
     #[arg(short = 'l', long, requires = "longitude")]
-    #[arg(allow_negative_numbers = true, value_parser = latitude)]
+    #[arg(allow_hyphen_values = true, value_parser = latitude)]
     pub latitude: Option<f64>,
     /// Longitude. Defaults to the current location
     #[arg(short = 'L', long, requires = "latitude")]
-    #[arg(allow_negative_numbers = true, value_parser = longitude)]
+    #[arg(allow_hyphen_values = true, value_parser = longitude)]
     pub longitude: Option<f64>,
 
     /// Disable the IP-based geolocation fallback used when no location is set

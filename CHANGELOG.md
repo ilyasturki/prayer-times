@@ -41,10 +41,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `FRANCE`, `MWL` and every other method: where summer nights are short (Paris, London, Oslo), Fajr and Isha now follow the `high_latitude` rule.
 - All methods, including `EGYPT`, `KARACHI`, `KUWAIT`, `GULF` and `ISNA`: times are rounded to the minute as official timetables are, and the sun's position is taken at the time of each prayer (except `TURKEY` and `MOROCCO`). Outside short summer nights this moves a time by two minutes at most.
 - `methods` shows what each method applies beyond its angles.
+- The "Prayer times stopped" notification is only sent when the daemon could not start: a mistyped command or option, as a status bar may repeat every minute, prints its error and notifies nothing.
+- A setting of the wrong kind (`lat = "48,8"`, `location = "Paris"`) says what is expected in plain words, with an example where the shape is wrong.
+- The crate on crates.io holds only what builds, tests and documents the program.
 
 ### Fixed
 
-- Negative latitudes and longitudes are accepted on the command line (`--longitude -74.0`).
+- Negative latitudes and longitudes are accepted on the command line (`--longitude -74.0`, `-l -.5`).
 - Method, madhab and urgency names are accepted in any letter case (`-m turkey`).
 - The daemon now notifies Midnight when it arrives, not only 10 minutes before.
 - Where the clock runs a day ahead of the longitude (Kiribati, Samoa, Tonga), `next` and the notifications use the times of the day instead of the day before.
