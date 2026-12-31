@@ -389,3 +389,27 @@ fn no_geolocation_keeps_the_program_from_asking_for_the_location() {
     assert_eq!(run(&[]).success(), listed(&home, &[]));
     assert!(run(&["--no-geolocation"]).refused(1).contains("--latitude"));
 }
+
+#[test]
+fn the_high_latitude_rule_comes_from_the_file_or_an_option() {
+    let home = Home::new("high-latitude");
+    let june = |config: &str, options: &[&str]| {
+        home.write(config);
+        let date = ["prayers", "-d", "2027-06-21"];
+        output(&home, &[&PLACE[..], &ZONE, options, &date].concat())
+    };
+    let default = june("", &[]);
+    let filed = june("[prayer]\nhigh_latitude = \"seventh\"", &[]);
+    assert_eq!(filed, june("", &["--high-latitude", "seventh"]));
+    let events: Vec<String> = moved(&default, &filed)
+        .into_iter()
+        .map(|(event, _)| event)
+        .collect();
+    assert_eq!(events, ["Fajr", "Isha"]);
+    let overridden = june(
+        "[prayer]\nhigh_latitude = \"seventh\"",
+        &["--high-latitude", "middle"],
+    );
+    assert_eq!(overridden, june("", &["--high-latitude", "middle"]));
+    assert_ne!(overridden, filed);
+}
