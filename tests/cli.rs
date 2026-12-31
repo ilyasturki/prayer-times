@@ -454,7 +454,6 @@ fn a_value_of_the_wrong_kind_is_explained_in_plain_words() {
                 "{config:?}: no {word:?} in {message}"
             );
         }
-        // The temp path is the only part allowed to hold anything
         let said = message.replace(path.to_str().unwrap(), "");
         for word in INTERNAL {
             assert!(!said.contains(word), "{config:?}: {word:?} in {said}");
