@@ -25,14 +25,14 @@ pub struct Method {
 // https://api.aladhan.com/v1/methods
 
 pub const MWL: Method = Method {
-    name: "Muslim World League (MWL)",
+    name: "Muslim World League",
     params: Params {
         fajr: ParamValue::Angle(18.0),
         isha: ParamValue::Angle(17.0),
     },
 };
 pub const ISNA: Method = Method {
-    name: "Islamic Society of North America (ISNA)",
+    name: "Islamic Society of North America",
     params: Params {
         fajr: ParamValue::Angle(15.0),
         isha: ParamValue::Angle(15.0),
@@ -40,7 +40,7 @@ pub const ISNA: Method = Method {
 };
 
 pub const EGYPT: Method = Method {
-    name: "Egyptian General Authority of Survey (EGYPT)",
+    name: "Egyptian General Authority of Survey",
     params: Params {
         fajr: ParamValue::Angle(19.5),
         isha: ParamValue::Angle(17.5),
@@ -48,7 +48,7 @@ pub const EGYPT: Method = Method {
 };
 
 pub const MAKKAH: Method = Method {
-    name: "Umm Al-Qura University, Makkah (MAKKAH)",
+    name: "Umm Al-Qura University, Makkah",
     params: Params {
         fajr: ParamValue::Angle(18.5),
         isha: ParamValue::Minutes(90),
@@ -56,7 +56,7 @@ pub const MAKKAH: Method = Method {
 };
 
 pub const KARACHI: Method = Method {
-    name: "University of Islamic Sciences, Karachi (KARACHI)",
+    name: "University of Islamic Sciences, Karachi",
     params: Params {
         fajr: ParamValue::Angle(18.0),
         isha: ParamValue::Angle(18.0),
@@ -64,7 +64,7 @@ pub const KARACHI: Method = Method {
 };
 
 pub const TEHRAN: Method = Method {
-    name: "Institute of Geophysics, University of Tehran (TEHRAN)",
+    name: "Institute of Geophysics, University of Tehran",
     params: Params {
         fajr: ParamValue::Angle(17.7),
         isha: ParamValue::Angle(14.0),
@@ -72,7 +72,7 @@ pub const TEHRAN: Method = Method {
 };
 
 pub const JAFARI: Method = Method {
-    name: "Shia Ithna-Ashari, Leva Institute, Qum (JAFARI)",
+    name: "Shia Ithna-Ashari, Leva Institute, Qum",
     params: Params {
         fajr: ParamValue::Angle(16.0),
         isha: ParamValue::Angle(14.0),
@@ -80,7 +80,7 @@ pub const JAFARI: Method = Method {
 };
 
 pub const GULF: Method = Method {
-    name: "Gulf Region (GULF)",
+    name: "Gulf Region",
     params: Params {
         fajr: ParamValue::Angle(19.5),
         isha: ParamValue::Minutes(90),
@@ -88,7 +88,7 @@ pub const GULF: Method = Method {
 };
 
 pub const KUWAIT: Method = Method {
-    name: "Kuwait (KUWAIT)",
+    name: "Kuwait",
     params: Params {
         fajr: ParamValue::Angle(18.0),
         isha: ParamValue::Angle(17.5),
@@ -96,7 +96,7 @@ pub const KUWAIT: Method = Method {
 };
 
 pub const QATAR: Method = Method {
-    name: "Qatar (QATAR)",
+    name: "Qatar",
     params: Params {
         fajr: ParamValue::Angle(18.0),
         isha: ParamValue::Minutes(90),
@@ -104,7 +104,7 @@ pub const QATAR: Method = Method {
 };
 
 pub const SINGAPORE: Method = Method {
-    name: "Majlis Ugama Islam Singapura, Singapore (SINGAPORE)",
+    name: "Majlis Ugama Islam Singapura, Singapore",
     params: Params {
         fajr: ParamValue::Angle(20.0),
         isha: ParamValue::Angle(18.0),
@@ -112,7 +112,7 @@ pub const SINGAPORE: Method = Method {
 };
 
 pub const FRANCE: Method = Method {
-    name: "Union Organization Islamic de France (FRANCE)",
+    name: "Union Organization Islamic de France",
     params: Params {
         fajr: ParamValue::Angle(12.0),
         isha: ParamValue::Angle(12.0),
@@ -120,7 +120,7 @@ pub const FRANCE: Method = Method {
 };
 
 pub const TURKEY: Method = Method {
-    name: "Diyanet İşleri Başkanlığı, Turkey (TURKEY)",
+    name: "Diyanet İşleri Başkanlığı, Turkey",
     params: Params {
         fajr: ParamValue::Angle(18.0),
         isha: ParamValue::Angle(17.0),
@@ -128,7 +128,7 @@ pub const TURKEY: Method = Method {
 };
 
 pub const RUSSIA: Method = Method {
-    name: "Spiritual Administration of Muslims of Russia (RUSSIA)",
+    name: "Spiritual Administration of Muslims of Russia",
     params: Params {
         fajr: ParamValue::Angle(16.0),
         isha: ParamValue::Angle(15.0),
@@ -136,7 +136,7 @@ pub const RUSSIA: Method = Method {
 };
 
 pub const DUBAI: Method = Method {
-    name: "Dubai (DUBAI)",
+    name: "Dubai",
     params: Params {
         fajr: ParamValue::Angle(18.2),
         isha: ParamValue::Angle(18.2),
@@ -144,7 +144,7 @@ pub const DUBAI: Method = Method {
 };
 
 pub const JAKIM: Method = Method {
-    name: "Jabatan Kemajuan Islam Malaysia (JAKIM)",
+    name: "Jabatan Kemajuan Islam Malaysia",
     params: Params {
         fajr: ParamValue::Angle(20.0),
         isha: ParamValue::Angle(18.0),
@@ -152,7 +152,7 @@ pub const JAKIM: Method = Method {
 };
 
 pub const TUNISIA: Method = Method {
-    name: "Tunisia (TUNISIA)",
+    name: "Tunisia",
     params: Params {
         fajr: ParamValue::Angle(18.0),
         isha: ParamValue::Angle(18.0),
@@ -160,7 +160,7 @@ pub const TUNISIA: Method = Method {
 };
 
 pub const ALGERIA: Method = Method {
-    name: "Algeria (ALGERIA)",
+    name: "Algeria",
     params: Params {
         fajr: ParamValue::Angle(18.0),
         isha: ParamValue::Angle(17.0),
@@ -168,7 +168,7 @@ pub const ALGERIA: Method = Method {
 };
 
 pub const KEMENAG: Method = Method {
-    name: "Kementerian Agama Republik Indonesia (KEMENAG)",
+    name: "Kementerian Agama Republik Indonesia",
     params: Params {
         fajr: ParamValue::Angle(20.0),
         isha: ParamValue::Angle(18.0),
@@ -176,7 +176,7 @@ pub const KEMENAG: Method = Method {
 };
 
 pub const MOROCCO: Method = Method {
-    name: "Morocco (MOROCCO)",
+    name: "Morocco",
     params: Params {
         fajr: ParamValue::Angle(19.0),
         isha: ParamValue::Angle(17.0),
@@ -184,7 +184,7 @@ pub const MOROCCO: Method = Method {
 };
 
 pub const PORTUGAL: Method = Method {
-    name: "Comunidade Islamica de Lisboa (PORTUGAL)",
+    name: "Comunidade Islamica de Lisboa",
     params: Params {
         fajr: ParamValue::Angle(18.0),
         isha: ParamValue::Minutes(77),
@@ -192,7 +192,7 @@ pub const PORTUGAL: Method = Method {
 };
 
 pub const JORDAN: Method = Method {
-    name: "Ministry of Awqaf, Islamic Affairs and Holy Places, Jordan (JORDAN)",
+    name: "Ministry of Awqaf, Islamic Affairs and Holy Places, Jordan",
     params: Params {
         fajr: ParamValue::Angle(18.0),
         isha: ParamValue::Angle(18.0),
@@ -202,6 +202,7 @@ pub const JORDAN: Method = Method {
 #[derive(
     Default, Debug, Clone, Copy, PartialEq, EnumString, Serialize, Deserialize, EnumIter, Display,
 )]
+#[strum(ascii_case_insensitive)]
 #[allow(clippy::upper_case_acronyms)]
 pub enum MethodVariant {
     #[default]
@@ -270,7 +271,7 @@ impl MethodVariant {
                 ParamValue::Minutes(m) => format!("{m} min"),
             };
             println!(
-                "{} : [ fajr: {}, isha: {} ]",
+                "{} ({variant}) : [ fajr: {}, isha: {} ]",
                 method.name, fajr_str, isha_str
             );
         }
