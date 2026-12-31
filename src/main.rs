@@ -24,7 +24,6 @@ use clap::{CommandFactory, Parser};
 use daemon::run_daemon;
 use method::MethodVariant;
 
-// A wrong option in a service or an autostart entry would otherwise stop the daemon unseen
 fn refuse(err: clap::Error) -> ! {
     let wrong_setting = matches!(
         err.kind(),
@@ -39,7 +38,7 @@ fn refuse(err: clap::Error) -> ! {
     if wrong_setting && !other_command {
         let message = err.to_string();
         let reason = message.split("\n\n").next().unwrap_or_default();
-        notification::notify_stopped(reason, &config::default_icon());
+        notification::notify_stopped(reason);
     }
     err.exit()
 }

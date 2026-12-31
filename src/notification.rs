@@ -1,4 +1,4 @@
-use crate::config::{Config, ICON_NAME};
+use crate::config::{default_icon, Config, ICON_NAME};
 use crate::event::Event;
 use crate::prayer::Prayer;
 use notify_rust::{Notification, Urgency};
@@ -27,7 +27,6 @@ fn resolve_icon(icon: &Path) -> PathBuf {
     std::fs::canonicalize(icon).unwrap_or_else(|_| PathBuf::from(ICON_NAME))
 }
 
-// Sunrise and Midnight mark a time, no adhan is called for them
 fn title(event: Event) -> String {
     match event {
         Event::Sunrise | Event::Midnight => event.to_string(),
@@ -40,10 +39,11 @@ pub fn notify_prayer(prayer: &Prayer, config: &Config) {
     send_notification(&summary, "", config.urgency(), &config.icon());
 }
 
-pub fn notify_stopped(reason: &str, icon: &Path) {
+pub fn notify_stopped(reason: &str) {
     // Some notification servers read the body as markup and drop what is between < and >
     let body = reason.replace(['<', '>'], "");
-    send_notification("Prayer times stopped", &body, Urgency::Critical, icon);
+    let icon = default_icon();
+    send_notification("Prayer times stopped", &body, Urgency::Critical, &icon);
 }
 
 pub fn notify_before_prayer(prayer: &Prayer, duration: chrono::Duration, config: &Config) {

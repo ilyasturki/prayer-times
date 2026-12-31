@@ -100,7 +100,6 @@ pub fn current_location() -> Result<Location, String> {
     Ok(location)
 }
 
-// Only the first failure is a warning: a machine can stay offline for days
 pub fn wait_for_location() -> Location {
     const LONGEST_DELAY: u64 = 60;
     let mut delay = 1;

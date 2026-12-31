@@ -249,18 +249,17 @@ fn load_file() -> Result<Config, SettingsError> {
     })
 }
 
-// The daemon also tells the desktop: nobody reads the journal of a service that stopped
 pub(crate) fn stop(args: &Arguments, report: &str, notice: &str) -> ! {
     eprintln!("{report}");
     if args.runs_daemon() {
-        notify_stopped(notice, &default_icon());
+        notify_stopped(notice);
     }
     std::process::exit(1)
 }
 
 fn stop_without_location(args: &Arguments, reason: &str) -> ! {
-    let program = env!("CARGO_PKG_NAME");
-    let file = confy::get_configuration_file_path(program, config_options().1)
+    let (program, name) = config_options();
+    let file = confy::get_configuration_file_path(program, name)
         .map_or_else(|_| "config.toml".into(), |path| path.display().to_string());
     let fix = format!("Set lat and lon under [location] in {file}");
     stop(
