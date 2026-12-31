@@ -84,6 +84,19 @@ impl Home {
     pub fn run(&self, args: &[&str]) -> Output {
         finish(self.command(args))
     }
+
+    pub fn run_now(&self, args: &[&str]) -> Output {
+        finish(at_now(self.command(args)))
+    }
+}
+
+pub fn now() -> DateTime<Utc> {
+    utc("2027-02-10", "13:00:00")
+}
+
+pub fn at_now(mut command: Command) -> Command {
+    command.env("PRAYER_TIMES_TEST_CLOCK", now().to_rfc3339());
+    command
 }
 
 pub fn finish(mut command: Command) -> Output {
@@ -262,9 +275,9 @@ impl Drop for Bus {
     }
 }
 
-// The longitude, on the equator in UTC, that makes `event` happen at the minute nearest `delay` from now
+// The longitude, on the equator in UTC, that makes `event` happen at the minute nearest `delay` after `now()`
 pub fn longitude_putting(home: &Home, event: &str, delay: Duration) -> String {
-    let target: NaiveDateTime = (Utc::now().naive_utc() + delay)
+    let target: NaiveDateTime = (now().naive_utc() + delay)
         .duration_round(Duration::minutes(1))
         .unwrap();
     for days in [0, -1, 1] {

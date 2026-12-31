@@ -1,7 +1,9 @@
 mod common;
 
-use chrono::{Duration, Timelike, Utc};
-use common::{longitude_putting, paris, serve_location, utc, Bus, Daemon, Home, Simulated};
+use chrono::Duration;
+use common::{
+    at_now, longitude_putting, now, paris, serve_location, utc, Bus, Daemon, Home, Simulated,
+};
 use std::net::TcpListener;
 use std::process::{Command, Stdio};
 
@@ -26,15 +28,17 @@ fn only_prayers_are_announced_as_adhan() {
     for (event, title) in TITLES {
         let lon = longitude_putting(&home, event, Duration::minutes(5));
         let dry_run = [&equator(&lon)[..], &["dry-run"]].concat();
-        common::finish(bus.command(&home, &dry_run)).success();
+        common::finish(at_now(bus.command(&home, &dry_run))).success();
         assert_eq!(bus.next_notification().summary, title);
 
         let warned = [&equator(&lon)[..], &["--notify-before", "true", "daemon"]].concat();
-        let _daemon = Daemon::start(bus.command(&home, &warned));
-        let summary = bus.next_notification().summary;
+        let summaries = Simulated::start(&bus, &home, &warned, now()).summaries();
+        let [summary] = &summaries[..] else {
+            panic!("{summaries:?}")
+        };
         assert!(
-            summary == format!("{title} in 4 minutes")
-                || summary == format!("{title} in 5 minutes"),
+            *summary == format!("{title} in 4 minutes")
+                || *summary == format!("{title} in 5 minutes"),
             "{summary}"
         );
     }
@@ -44,18 +48,15 @@ fn only_prayers_are_announced_as_adhan() {
 fn sunrise_and_midnight_are_still_notified_when_they_come() {
     let Some(bus) = Bus::start() else { return };
     let home = Home::new("on-time");
-    // Prayers fall on whole minutes, so both daemons start a few seconds before one
-    let wait = (60 + 52 - Utc::now().second()) % 60;
-    std::thread::sleep(std::time::Duration::from_secs(wait.into()));
-    let longitudes =
-        ["Sunrise", "Midnight"].map(|event| longitude_putting(&home, event, Duration::seconds(8)));
-    let _daemons = longitudes.each_ref().map(|lon| {
-        let args = [&equator(lon)[..], &["daemon", "-i", "1"]].concat();
-        Daemon::start(bus.command(&home, &args))
-    });
-    let mut summaries = [(); 2].map(|_| bus.next_notification().summary);
-    summaries.sort();
-    assert_eq!(summaries, ["Midnight", "Sunrise"]);
+    for event in ["Sunrise", "Midnight"] {
+        let lon = longitude_putting(&home, event, Duration::minutes(1));
+        let args = [&equator(&lon)[..], &["daemon", "-i", "1"]].concat();
+        let start = now() + Duration::seconds(52);
+        let mut run = Simulated::start(&bus, &home, &args, start);
+        assert_eq!(run.summaries(), [""; 0]);
+        run.run_until(now() + Duration::seconds(62));
+        assert_eq!(run.summaries(), [event]);
+    }
 }
 
 #[test]
@@ -136,7 +137,7 @@ fn the_daemon_waits_for_the_network_and_then_notifies() {
         .port();
     let mut command = bus.command(&home, &["-t", "UTC", "--notify-before", "true", "daemon"]);
     command.env("http_proxy", format!("http://127.0.0.1:{port}"));
-    let mut daemon = Daemon::start(command);
+    let mut daemon = Daemon::start(at_now(command));
     daemon.wait_for("Location auto-detection failed");
     let warning = daemon.log.last().unwrap();
     let path = home.config_path();
