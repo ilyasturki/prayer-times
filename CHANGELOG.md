@@ -27,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Negative latitudes and longitudes are accepted on the command line (`--longitude -74.0`).
 - Method, madhab and urgency names are accepted in any letter case (`-m turkey`).
 - The daemon now notifies Midnight when it arrives, not only 10 minutes before.
+- Where the clock runs a day ahead of the longitude (Kiribati, Samoa, Tonga), `next` and the notifications use the times of the day instead of the day before.
 - The project's links, the AUR packages, the Nix instructions and the service file point to `github.com/ilyasturki/prayer-times`.
 - `prayer-times-bin` installs the notification icon.
 - The AUR packages verify the checksum of every file they download.

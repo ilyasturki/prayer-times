@@ -81,7 +81,9 @@ impl AstronomicalMeasures {
             let a = 12. + config.timezone_offset(date);
             let b = config.lon() / 15.;
             let c = equation_of_time;
-            a - b - c
+            // Kiritimati, Samoa and Tonga keep a date a day ahead of their longitude's
+            let day = 24. * ((config.timezone_offset(date) - b) / 24.).round();
+            a - b - c - day
         };
         // https://praytimes.org/calculation#asr
         let asr = {

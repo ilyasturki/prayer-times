@@ -46,9 +46,11 @@ pub fn list_prayers(config: &Config) -> [Prayer; 8] {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::madhab::Madhab;
+    use crate::method::MethodVariant;
     use crate::test_util::{
         cairo_config, delhi_config, istanbul_config, makkah_config, medina_config, paris_config,
-        paris_config_with_modifications,
+        paris_config_with_modifications, simple,
     };
 
     fn paris_at(date: (i32, u32, u32), time: (u32, u32)) -> NaiveDateTime {
@@ -77,6 +79,26 @@ mod tests {
         let next = next_after(&config, paris_at((2025, 10, 3), (0, 30)));
         assert_eq!(next.event(), Event::Midnight);
         assert_eq!(next.time().format("%H:%M").to_string(), "01:39");
+    }
+
+    #[test]
+    fn test_next_uses_the_times_of_today_where_the_date_is_ahead_of_the_longitude() {
+        let config = simple(
+            1.9,
+            -157.4,
+            "Pacific/Kiritimati",
+            MethodVariant::MWL,
+            Madhab::Shafi,
+        );
+        let now = paris_at((2027, 1, 1), (0, 36));
+        let today = now.date();
+        let next = next_after(&config, now);
+        assert_eq!(next.event(), Event::Fajr);
+        assert_eq!(
+            next.date_time(),
+            Prayer::new(Event::Fajr, today, &config).date_time()
+        );
+        assert_eq!(next.date_time().date(), today);
     }
 
     #[test]
