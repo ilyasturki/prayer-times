@@ -1,11 +1,13 @@
 #![allow(dead_code)]
 
-use chrono::{Duration, DurationRound, NaiveDateTime, Utc};
+use chrono::{
+    DateTime, Duration, DurationRound, NaiveDate, NaiveDateTime, NaiveTime, Timelike, Utc,
+};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
 use std::path::PathBuf;
-use std::process::{Child, Command, ExitStatus, Stdio};
+use std::process::{Child, ChildStdin, Command, ExitStatus, Stdio};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::Instant;
 
@@ -158,6 +160,8 @@ pub struct Notification {
     pub summary: String,
     pub body: String,
     pub icon: String,
+    // 0 low, 1 normal, 2 critical
+    pub urgency: Option<u8>,
 }
 
 struct Server(Sender<Notification>);
@@ -173,10 +177,14 @@ impl Server {
         summary: String,
         body: String,
         _actions: Vec<String>,
-        _hints: HashMap<String, zbus::OwnedVariant>,
+        hints: HashMap<String, zbus::OwnedVariant>,
         _expire_timeout: i32,
     ) -> u32 {
+        let urgency = hints
+            .get("urgency")
+            .and_then(|hint| u8::try_from(&**hint).ok());
         let _ = self.0.send(Notification {
+            urgency,
             summary,
             body,
             icon: app_icon,
@@ -200,7 +208,7 @@ impl Bus {
             .stdout(Stdio::piped())
             .spawn();
         let Ok(mut daemon) = spawned else {
-            eprintln!("skipped: dbus-daemon not found");
+            skipped("dbus-daemon");
             return None;
         };
         let mut address = String::new();
@@ -229,6 +237,10 @@ impl Bus {
         let mut command = home.command(args);
         command.env("DBUS_SESSION_BUS_ADDRESS", &self.address);
         command
+    }
+
+    pub fn pending(&self) -> Vec<Notification> {
+        self.notifications.try_iter().collect()
     }
 
     pub fn next_notification(&self) -> Notification {
@@ -318,4 +330,145 @@ fn read_head(stream: &mut impl Read) -> String {
         head.push(byte[0]);
     }
     String::from_utf8(head).unwrap()
+}
+
+// Written past the test harness capture, so a skip shows in the output of a passing run
+pub fn skipped(program: &str) {
+    assert!(
+        std::env::var_os("PRAYER_TIMES_REQUIRE_PROGRAMS").is_none(),
+        "{program} not found, and PRAYER_TIMES_REQUIRE_PROGRAMS forbids skipping"
+    );
+    let test = std::thread::current();
+    let test = test.name().unwrap_or_default();
+    let _ = writeln!(std::io::stderr(), "skipped {test}: {program} not found");
+}
+
+pub const EVENTS: [&str; 7] = [
+    "Fajr", "Sunrise", "Dhuhr", "Asr", "Maghrib", "Isha", "Midnight",
+];
+
+pub fn title(event: &str) -> String {
+    match event {
+        "Sunrise" | "Midnight" => event.to_string(),
+        _ => format!("Adhan {event}"),
+    }
+}
+
+pub fn utc(date: &str, time: &str) -> DateTime<Utc> {
+    format!("{date}T{time}Z").parse().unwrap()
+}
+
+// The instants of the prayers of `date` at `place`, as `prayers` lists them in UTC
+pub fn instants(
+    home: &Home,
+    place: &[&str],
+    date: NaiveDate,
+) -> Vec<(&'static str, DateTime<Utc>)> {
+    let day = date.to_string();
+    let args = [place, &["-t", "UTC", "prayers", "-d", &day]].concat();
+    let listed = home.run(&args);
+    let listed = listed.success();
+    EVENTS
+        .into_iter()
+        .map(|event| {
+            let time = time_of(listed, event);
+            // Around longitude 0, only Midnight can fall on the next day
+            let next_day = event == "Midnight" && time < NaiveTime::from_hms_opt(12, 0, 0).unwrap();
+            let date = date + Duration::days(i64::from(next_day));
+            (
+                event,
+                date.and_time(time).with_nanosecond(0).unwrap().and_utc(),
+            )
+        })
+        .collect()
+}
+
+// The daemon on a clock the test moves: time passes only when the test says so
+pub struct Simulated<'a> {
+    bus: &'a Bus,
+    child: Child,
+    stdin: ChildStdin,
+    sleeps: Receiver<u64>,
+    stderr: PathBuf,
+    pub now: DateTime<Utc>,
+    // Seconds the daemon asked to sleep, last time
+    pub slept: u64,
+    heard: Vec<(DateTime<Utc>, Notification)>,
+}
+
+impl<'a> Simulated<'a> {
+    pub fn start(bus: &'a Bus, home: &Home, args: &[&str], start: DateTime<Utc>) -> Self {
+        let stderr = home.dir.join("daemon.log");
+        let mut child = bus
+            .command(home, args)
+            .env("PRAYER_TIMES_TEST_CLOCK", start.to_rfc3339())
+            .stdin(Stdio::piped())
+            .stderr(std::fs::File::create(&stderr).unwrap())
+            .spawn()
+            .unwrap();
+        let stdin = child.stdin.take().unwrap();
+        let stdout = BufReader::new(child.stdout.take().unwrap());
+        let (sender, sleeps) = mpsc::channel();
+        std::thread::spawn(move || {
+            for line in stdout.lines().map_while(Result::ok) {
+                let _ = sender.send(line.parse().expect("seconds to sleep"));
+            }
+        });
+        let mut daemon = Self {
+            bus,
+            child,
+            stdin,
+            sleeps,
+            stderr,
+            now: start,
+            slept: 0,
+            heard: Vec::new(),
+        };
+        daemon.settle();
+        daemon
+    }
+
+    // The daemon sends a notification before it sleeps, so all of them are there by then
+    fn settle(&mut self) {
+        self.slept = self.sleeps.recv_timeout(TIMEOUT).unwrap_or_else(|_| {
+            let log = std::fs::read_to_string(&self.stderr).unwrap_or_default();
+            panic!("the daemon stopped sleeping at {}:\n{log}", self.now)
+        });
+        let now = self.now;
+        self.heard
+            .extend(self.bus.pending().into_iter().map(|heard| (now, heard)));
+    }
+
+    // The computer wakes at `instant`, whether after one sleep or a long suspend
+    pub fn wake_at(&mut self, instant: DateTime<Utc>) {
+        self.now = instant;
+        writeln!(self.stdin, "{}", instant.to_rfc3339()).unwrap();
+        self.settle();
+    }
+
+    pub fn run_until(&mut self, end: DateTime<Utc>) {
+        while self.now < end {
+            let step = Duration::seconds(self.slept as i64);
+            self.wake_at(end.min(self.now + step));
+        }
+    }
+
+    // What arrived since the last call, with the instant it did
+    pub fn take(&mut self) -> Vec<(DateTime<Utc>, Notification)> {
+        std::mem::take(&mut self.heard)
+    }
+
+    pub fn summaries(&mut self) -> Vec<String> {
+        self.take()
+            .into_iter()
+            .map(|(_, heard)| heard.summary)
+            .collect()
+    }
+}
+
+impl Drop for Simulated<'_> {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
 }

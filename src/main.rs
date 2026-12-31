@@ -1,5 +1,6 @@
 mod arguments;
 mod calculations;
+mod clock;
 mod config;
 mod daemon;
 mod event;

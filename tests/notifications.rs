@@ -115,7 +115,7 @@ fn a_mistake_typed_in_a_terminal_raises_no_notification() {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
         if Command::new("script").arg("-V").output().is_err() {
-            eprintln!("skipped: script not found");
+            common::skipped("script");
             return;
         }
         let output = common::finish(script);

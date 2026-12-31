@@ -1,6 +1,7 @@
 use std::path;
 
 use crate::arguments::Commands;
+use crate::clock;
 use crate::event::Event;
 use crate::high_latitude::HighLatitude;
 use crate::location::Location;
@@ -11,7 +12,7 @@ use crate::notification::notify_stopped;
 use crate::notification_urgency::NotifUrgency;
 use crate::zone::Zone;
 use crate::Arguments;
-use chrono::{NaiveDate, NaiveDateTime, NaiveTime, Offset, TimeZone, Utc};
+use chrono::{NaiveDate, NaiveDateTime, NaiveTime, Offset, TimeZone};
 use notify_rust::Urgency;
 use serde::de::Error as _;
 use serde::Serialize;
@@ -187,7 +188,7 @@ impl Config {
 
     // Wall-clock time in the configured timezone
     pub fn now(&self) -> NaiveDateTime {
-        self.zone().local_time(Utc::now())
+        self.zone().local_time(clock::now())
     }
 
     pub fn method(&self) -> &'static Method {

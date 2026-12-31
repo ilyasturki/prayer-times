@@ -1,4 +1,5 @@
 use crate::calculations::AstronomicalMeasures;
+use crate::clock;
 use crate::event::Event;
 use crate::prayer::Prayer;
 use crate::Config;
@@ -9,12 +10,12 @@ pub fn current(config: &Config) -> Prayer {
 }
 
 pub fn next(config: &Config) -> Prayer {
-    next_after(config, Utc::now())
+    next_after(config, clock::now())
 }
 
 // Whether a prayer whose time has passed is still the one to announce
 pub fn is_due(config: &Config, prayer: &Prayer) -> bool {
-    is_due_at(config, prayer, Utc::now())
+    is_due_at(config, prayer, clock::now())
 }
 
 // Midnight is never "current", so it is due for as long as nothing has followed it

@@ -1,4 +1,5 @@
 use crate::calculations::AstronomicalMeasures;
+use crate::clock;
 use crate::event::Event;
 use crate::{prayers, Config};
 use chrono::{DateTime, Duration, NaiveDate, NaiveDateTime, NaiveTime, Utc};
@@ -64,7 +65,7 @@ impl Prayer {
 
     // Returns the time remaining for the next prayer to happen
     pub fn time_remaining(&self) -> Duration {
-        self.time_remaining_from(Utc::now())
+        self.time_remaining_from(clock::now())
     }
 
     pub fn time_remaining_from(&self, now: DateTime<Utc>) -> Duration {

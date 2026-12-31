@@ -1,4 +1,5 @@
 use crate::{
+    clock,
     config::Config,
     notification::{notify_before_prayer, notify_prayer},
     prayer::Prayer,
@@ -77,6 +78,6 @@ impl<'a> PrayerDaemon<'a> {
 
     fn sleep(&self) {
         log::debug!("Next check in {} seconds", self.config.interval());
-        std::thread::sleep(std::time::Duration::from_secs(self.config.interval()));
+        clock::sleep(std::time::Duration::from_secs(self.config.interval()));
     }
 }
