@@ -30,16 +30,27 @@ Add the flake input to your NixOS configuration:
   inputs.prayer-times.url = "github:ilyasturki/prayer-times";
 
   outputs = { nixpkgs, prayer-times, ... }: {
-    # Option 1: Add the package directly
-    environment.systemPackages = [ prayer-times.packages.${system}.default ];
+    nixosConfigurations.my-host = nixpkgs.lib.nixosSystem {
+      system = "x86_64-linux";
+      modules = [
+        ./configuration.nix
 
-    # Option 2: Use the overlay
-    nixpkgs.overlays = [ prayer-times.overlays.default ];
-    environment.systemPackages = [ pkgs.prayer-times ];
+        # Option 1: Add the package directly
+        ({ pkgs, ... }: {
+          environment.systemPackages = [ prayer-times.packages.${pkgs.stdenv.hostPlatform.system}.default ];
+        })
 
-    # Option 3: Enable the user service via the NixOS module
-    imports = [ prayer-times.nixosModules.default ];
-    services.prayer-times.enable = true;
+        # Option 2: Use the overlay
+        # ({ pkgs, ... }: {
+        #   nixpkgs.overlays = [ prayer-times.overlays.default ];
+        #   environment.systemPackages = [ pkgs.prayer-times ];
+        # })
+
+        # Option 3: Enable the user service via the NixOS module
+        # prayer-times.nixosModules.default
+        # { services.prayer-times.enable = true; }
+      ];
+    };
   };
 }
 ```
