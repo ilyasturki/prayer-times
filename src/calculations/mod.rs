@@ -98,7 +98,7 @@ impl Day {
         // Hours from solar noon to an altitude, before noon when side is -1 and after when 1
         let reach = |altitude: f64, side: f64| {
             let mut hours = sun.hours_from_noon(altitude, latitude)?;
-            if method.sun_at_each_event {
+            if !method.noon_sun {
                 for _ in 0..2 {
                     let from_noon_utc = side * hours - longitude / 15.;
                     let then = Sun::at(julian_day(date) - 2_451_545.0 + from_noon_utc / 24.);

@@ -38,8 +38,8 @@ pub struct Method {
     pub ramadan_maghrib: f64,
     /// Midnight halfway from sunset to Fajr instead of sunrise
     pub midnight_to_fajr: bool,
-    /// The sun's position at the time of each event instead of at noon
-    pub sun_at_each_event: bool,
+    /// The sun's position at noon for every event, where the authority computes it that way
+    pub noon_sun: bool,
     /// Moscow's summer limits on the night replace the high latitude rule
     pub russian_summer: bool,
 }
@@ -56,7 +56,7 @@ const PLAIN: Method = Method {
     ramadan_isha: None,
     ramadan_maghrib: 0.0,
     midnight_to_fajr: false,
-    sun_at_each_event: false,
+    noon_sun: false,
     russian_summer: false,
 };
 
@@ -68,7 +68,6 @@ pub const MWL: Method = Method {
         fajr: ParamValue::Angle(18.0),
         isha: ParamValue::Angle(17.0),
     },
-    sun_at_each_event: true,
     ..PLAIN
 };
 pub const ISNA: Method = Method {
@@ -97,7 +96,6 @@ pub const MAKKAH: Method = Method {
     },
     rounding: Rounding::UpSunriseDown,
     ramadan_isha: Some(120),
-    sun_at_each_event: true,
     ..PLAIN
 };
 
@@ -187,6 +185,7 @@ pub const TURKEY: Method = Method {
         isha: ParamValue::Angle(17.0),
     },
     margins: [0.0, -7.0, 5.0, 4.0, 7.0, 0.0],
+    noon_sun: true,
     ..PLAIN
 };
 
@@ -198,7 +197,6 @@ pub const RUSSIA: Method = Method {
     },
     margins: [0.0, -5.0, 5.0, 0.0, 5.0, 0.0],
     russian_summer: true,
-    sun_at_each_event: true,
     ..PLAIN
 };
 
@@ -260,6 +258,7 @@ pub const MOROCCO: Method = Method {
         isha: ParamValue::Angle(17.0),
     },
     margins: [0.0, -3.0, 5.0, 0.0, 5.0, 0.0],
+    noon_sun: true,
     ..PLAIN
 };
 
@@ -271,7 +270,6 @@ pub const PORTUGAL: Method = Method {
     },
     margins: [0.0, 0.0, 5.0, 0.0, 3.0, 0.0],
     rounding: Rounding::UpSunriseDown,
-    sun_at_each_event: true,
     ..PLAIN
 };
 

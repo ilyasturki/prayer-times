@@ -133,7 +133,7 @@ mod tests {
             next.date_time().date(),
             NaiveDate::from_ymd_opt(2025, 10, 3).unwrap()
         );
-        assert_eq!(next.time().format("%H:%M").to_string(), "01:40");
+        assert_eq!(next.time().format("%H:%M").to_string(), "01:39");
     }
 
     #[test]
@@ -144,7 +144,7 @@ mod tests {
             paris_instant(&config, paris_at((2025, 10, 3), (0, 30))),
         );
         assert_eq!(next.event(), Event::Midnight);
-        assert_eq!(next.time().format("%H:%M").to_string(), "01:40");
+        assert_eq!(next.time().format("%H:%M").to_string(), "01:39");
     }
 
     #[test]
@@ -253,10 +253,10 @@ mod tests {
         assert_eq!(prayers[1].time().format("%H:%M").to_string(), "07:52");
         assert_eq!(prayers[2].time().format("%H:%M").to_string(), "13:40");
         assert_eq!(prayers[3].time().format("%H:%M").to_string(), "16:48");
-        assert_eq!(prayers[4].time().format("%H:%M").to_string(), "19:28");
-        assert_eq!(prayers[5].time().format("%H:%M").to_string(), "19:28");
-        assert_eq!(prayers[6].time().format("%H:%M").to_string(), "20:36");
-        assert_eq!(prayers[7].time().format("%H:%M").to_string(), "01:40");
+        assert_eq!(prayers[4].time().format("%H:%M").to_string(), "19:27");
+        assert_eq!(prayers[5].time().format("%H:%M").to_string(), "19:27");
+        assert_eq!(prayers[6].time().format("%H:%M").to_string(), "20:35");
+        assert_eq!(prayers[7].time().format("%H:%M").to_string(), "01:39");
     }
 
     #[test]
@@ -286,11 +286,11 @@ mod tests {
 
         // curl -X GET "https://api.aladhan.com/v1/timings/15-03-2024?latitude=30.0444&longitude=31.2357&method=5&timezonestring=Africa/Cairo" -H 'accept: application/json' | jq
         assert_eq!(prayers[0].time().format("%H:%M").to_string(), "04:38");
-        assert_eq!(prayers[1].time().format("%H:%M").to_string(), "06:04");
+        assert_eq!(prayers[1].time().format("%H:%M").to_string(), "06:05");
         assert_eq!(prayers[2].time().format("%H:%M").to_string(), "12:04");
         assert_eq!(prayers[3].time().format("%H:%M").to_string(), "15:29");
-        assert_eq!(prayers[4].time().format("%H:%M").to_string(), "18:03");
-        assert_eq!(prayers[5].time().format("%H:%M").to_string(), "18:03");
+        assert_eq!(prayers[4].time().format("%H:%M").to_string(), "18:04");
+        assert_eq!(prayers[5].time().format("%H:%M").to_string(), "18:04");
         assert_eq!(prayers[6].time().format("%H:%M").to_string(), "19:21");
         assert_eq!(prayers[7].time().format("%H:%M").to_string(), "00:04");
     }
@@ -368,9 +368,9 @@ mod tests {
         assert_eq!(prayers[1].time().format("%H:%M").to_string(), "06:37"); // Sunrise: no modification
         assert_eq!(prayers[2].time().format("%H:%M").to_string(), "13:54"); // Dhuhr: 13:55 - 2 min
         assert_eq!(prayers[3].time().format("%H:%M").to_string(), "17:59"); // Asr: 17:56 + 3 min
-        assert_eq!(prayers[4].time().format("%H:%M").to_string(), "21:15"); // Sunset: no modification
-        assert_eq!(prayers[5].time().format("%H:%M").to_string(), "21:14"); // Maghrib: 21:14 - 1 min
+        assert_eq!(prayers[4].time().format("%H:%M").to_string(), "21:14"); // Sunset: no modification
+        assert_eq!(prayers[5].time().format("%H:%M").to_string(), "21:13"); // Maghrib: 21:14 - 1 min
         assert_eq!(prayers[6].time().format("%H:%M").to_string(), "22:39"); // Isha: 22:35 + 4 min
-        assert_eq!(prayers[7].time().format("%H:%M").to_string(), "01:56"); // Midnight: no modification
+        assert_eq!(prayers[7].time().format("%H:%M").to_string(), "01:55"); // Midnight: no modification
     }
 }
