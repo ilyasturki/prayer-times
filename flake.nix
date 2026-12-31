@@ -34,6 +34,8 @@
 
               install -Dm644 contrib/prayer-times.service \
                 $out/share/systemd/user/prayer-times.service
+              substituteInPlace $out/share/systemd/user/prayer-times.service \
+                --replace-fail /usr/bin/prayer-times $out/bin/prayer-times
 
               # generate-shell writes to env!(CARGO_MANIFEST_DIR)/target/completions
               # which is the build directory at compile time (still writable here).
