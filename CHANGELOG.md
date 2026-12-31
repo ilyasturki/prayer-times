@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `next` also shows the time of the prayer: `Fajr in 05H20 (at 06:45)`. What comes before the parenthesis is unchanged.
 - `no_geolocation = true` in the settings file works like `--no-geolocation`.
+- `high_latitude` in `[prayer]` and `--high-latitude` choose how far Fajr and Isha may be from sunrise and sunset where summer nights are short: `angle` (default, the method's angle out of 60 of the night, as on aladhan.com), `middle` (half the night) or `seventh` (a seventh of it).
 
 ### Changed
 
@@ -21,6 +22,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The daemon no longer quits when it starts without a network and has no location set: it retries until it finds one.
 - The sunrise and midnight notifications read `Sunrise` and `Midnight`, without `Adhan`.
 - `methods` shows the name to type for every method.
+- Every method now applies what its authority adds to its angles, so these times move. If you had set `fajr_mod`, `dhuhr_mod`, `asr_mod`, `maghrib_mod` or `isha_mod` to make up for the difference, remove it: your minutes are now added on top.
+  - `TURKEY`: Sunrise −7, Dhuhr +5, Asr +4, Maghrib +7 minutes.
+  - `JORDAN`: Sunrise −6.5, Maghrib +6.5.
+  - `QATAR`: Fajr −1, Dhuhr +1, Asr +1, Maghrib and Isha +2 (+3 in Ramadan).
+  - `SINGAPORE`: Fajr +1, Dhuhr +2, Maghrib +1, Isha +1.
+  - `RUSSIA`: Fajr at 18° instead of 16°, Sunrise −5, Dhuhr +5, Maghrib +5, and Moscow's own limits on summer nights (in June and July Fajr moves by up to two hours and Isha by up to an hour and a half).
+  - `DUBAI`: Sunrise −3, Dhuhr +3, Asr +1, Maghrib +3.
+  - `JAKIM`: Fajr at 18° instead of 20° (about 10 minutes later), Sunrise −1, Dhuhr +3, Asr +2, Maghrib +2, Isha +2.
+  - `TUNISIA`: Fajr −1, Dhuhr +7, Maghrib +2, Isha +1.
+  - `ALGERIA`: Maghrib +3.
+  - `KEMENAG`: Fajr +3, Sunrise −3, Dhuhr +4, Asr +3, Maghrib +3, Isha +2.
+  - `MOROCCO`: Sunrise −3, Dhuhr +5, Maghrib +5.
+  - `PORTUGAL`: Dhuhr +5, Maghrib and Isha +3.
+  - `MAKKAH`: Isha is 120 minutes after Maghrib during Ramadan, 90 otherwise.
+  - `TEHRAN`: Maghrib at 4.5° below the horizon (about 20 minutes after sunset), Midnight halfway from sunset to Fajr (about 45 minutes earlier).
+  - `JAFARI`: Maghrib at 4° below the horizon (about 16 minutes after sunset), Midnight halfway from sunset to Fajr (about 40 minutes earlier).
+- `FRANCE`, `MWL` and every other method: where summer nights are short (Paris, London, Oslo), Fajr and Isha now follow the `high_latitude` rule.
+- All methods, including `EGYPT`, `KARACHI`, `KUWAIT`, `GULF` and `ISNA`: times are rounded to the minute as official timetables are, and the sun's position is taken at the time of each prayer (except `TURKEY` and `MOROCCO`). Outside short summer nights this moves a time by two minutes at most.
+- `methods` shows what each method applies beyond its angles.
 
 ### Fixed
 
@@ -28,6 +48,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Method, madhab and urgency names are accepted in any letter case (`-m turkey`).
 - The daemon now notifies Midnight when it arrives, not only 10 minutes before.
 - Where the clock runs a day ahead of the longitude (Kiribati, Samoa, Tonga), `next` and the notifications use the times of the day instead of the day before.
+- Fajr and Isha no longer show as 00:00 where twilight never ends. Where the sun does not rise or set at all, times keep the intervals of Mecca around local noon and are reported as estimated.
+- Times after midnight keep their real date, so `next`, `current`, `previous` and notifications stay in order on the longest days.
+- The daemon notifies every prayer when two fall in the same minute.
+- Countdowns are right across a clock change.
+- The system's timezone database is read when there is one, so recent law changes apply: `Africa/Casablanca` is no longer an hour late.
 - The project's links, the AUR packages, the Nix instructions and the service file point to `github.com/ilyasturki/prayer-times`.
 - `prayer-times-bin` installs the notification icon.
 - The AUR packages verify the checksum of every file they download.

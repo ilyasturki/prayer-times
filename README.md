@@ -104,6 +104,7 @@ Options:
       --asr-mod <ASR_MOD>              Minutes to add or remove to the Asr time
       --maghrib-mod <MAGHRIB_MOD>      Minutes to add or remove to the Maghrib time
       --isha-mod <ISHA_MOD>            Minutes to add or remove to the Isha time
+      --high-latitude <HIGH_LATITUDE>  Limit on Fajr and Isha where nights are short or twilight never ends: angle, middle or seventh [default: angle]
       --notify-before <NOTIFY_BEFORE>  Show notification 10 minutes before prayer time [default: false] [possible values: true, false]
       --icon <ICON>                    Custom icon path for notifications
       --urgency <URGENCY>              Notification urgency
@@ -163,7 +164,18 @@ lon = 2.3522
 
 `timezone` and `[location]` live at the top of the file, above the `[prayer]` and `[notification]` sections, as does `no_geolocation = true`, which works like `--no-geolocation`.
 
-Method, madhab and urgency names are accepted in any letter case. A wrong setting, in the file or on the command line (broken syntax, unknown key or name, unknown timezone, latitude without longitude, coordinates out of range), stops every command that computes times with a message saying what to fix; `config`, `methods` and `madhab` keep working.
+Method, madhab, urgency and high-latitude rule names are accepted in any letter case. A wrong setting, in the file or on the command line (broken syntax, unknown key or name, unknown timezone, latitude without longitude, coordinates out of range), stops every command that computes times with a message saying what to fix; `config`, `methods` and `madhab` keep working.
+
+### High latitudes
+
+Where summer nights are short, twilight may never get as dark as a method asks, so Fajr and Isha are kept within a share of the night from sunrise and sunset. Choose the share with `--high-latitude`, or in the file:
+
+```toml
+[prayer]
+high_latitude = "angle" # the method's angle out of 60 (default), "middle" or "seventh"
+```
+
+Where the sun does not rise or set at all (Tromsø in June and December), times keep the intervals of Mecca around local noon, and the program says that they are estimated.
 
 If you specify CLI arguments, they take precedence over what you have in your config. If you don't specify any latitude and longitude, they will be inferred from your IP address. IP-based location is not very accurate, so specifying your own latitude and longitude is recommended for more accurate prayer times. CLI flags use `--latitude` and `--longitude`, which go together. When the location cannot be detected, the daemon keeps trying until the network is there; the other commands stop with a message.
 
@@ -178,14 +190,14 @@ Dhuhr in 01H13 (at 13:36)
 
 `prayer-times prayers`
 ```
-Fajr at 07:03:06
-Sunrise at 08:11:30
-Dhuhr at 13:36:18
-Asr at 16:28:00
-Sunset at 19:01:05
-Maghrib at 19:01:05
-Isha at 20:09:29
-Midnight at 01:36:18
+Fajr at 06:06:00
+Sunrise at 07:51:00
+Dhuhr at 13:40:00
+Asr at 16:48:00
+Sunset at 19:28:00
+Maghrib at 19:28:00
+Isha at 21:06:00
+Midnight at 01:39:00
 ```
 
 `prayer-times methods`
@@ -193,25 +205,25 @@ Midnight at 01:36:18
 Muslim World League (MWL) : [ fajr: 18°, isha: 17° ]
 Islamic Society of North America (ISNA) : [ fajr: 15°, isha: 15° ]
 Egyptian General Authority of Survey (EGYPT) : [ fajr: 19.5°, isha: 17.5° ]
-Umm Al-Qura University, Makkah (MAKKAH) : [ fajr: 18.5°, isha: 90 min ]
+Umm Al-Qura University, Makkah (MAKKAH) : [ fajr: 18.5°, isha: 90 min, ramadan isha: 120 min ]
 University of Islamic Sciences, Karachi (KARACHI) : [ fajr: 18°, isha: 18° ]
-Institute of Geophysics, University of Tehran (TEHRAN) : [ fajr: 17.7°, isha: 14° ]
-Shia Ithna-Ashari, Leva Institute, Qum (JAFARI) : [ fajr: 16°, isha: 14° ]
+Institute of Geophysics, University of Tehran (TEHRAN) : [ fajr: 17.7°, isha: 14°, maghrib: 4.5°, midnight: sunset to fajr ]
+Shia Ithna-Ashari, Leva Institute, Qum (JAFARI) : [ fajr: 16°, isha: 14°, maghrib: 4°, midnight: sunset to fajr ]
 Gulf Region (GULF) : [ fajr: 19.5°, isha: 90 min ]
 Kuwait (KUWAIT) : [ fajr: 18°, isha: 17.5° ]
-Qatar (QATAR) : [ fajr: 18°, isha: 90 min ]
-Majlis Ugama Islam Singapura, Singapore (SINGAPORE) : [ fajr: 20°, isha: 18° ]
+Qatar (QATAR) : [ fajr: 18°, isha: 90 min, fajr -1 min, dhuhr +1 min, asr +1 min, maghrib +2 min, ramadan maghrib +3 min ]
+Majlis Ugama Islam Singapura, Singapore (SINGAPORE) : [ fajr: 20°, isha: 18°, fajr +1 min, dhuhr +2 min, maghrib +1 min, isha +1 min ]
 Union Organization Islamic de France (FRANCE) : [ fajr: 12°, isha: 12° ]
-Diyanet İşleri Başkanlığı, Turkey (TURKEY) : [ fajr: 18°, isha: 17° ]
-Spiritual Administration of Muslims of Russia (RUSSIA) : [ fajr: 16°, isha: 15° ]
-Dubai (DUBAI) : [ fajr: 18.2°, isha: 18.2° ]
-Jabatan Kemajuan Islam Malaysia (JAKIM) : [ fajr: 20°, isha: 18° ]
-Tunisia (TUNISIA) : [ fajr: 18°, isha: 18° ]
-Algeria (ALGERIA) : [ fajr: 18°, isha: 17° ]
-Kementerian Agama Republik Indonesia (KEMENAG) : [ fajr: 20°, isha: 18° ]
-Morocco (MOROCCO) : [ fajr: 19°, isha: 17° ]
-Comunidade Islamica de Lisboa (PORTUGAL) : [ fajr: 18°, isha: 77 min ]
-Ministry of Awqaf, Islamic Affairs and Holy Places, Jordan (JORDAN) : [ fajr: 18°, isha: 18° ]
+Diyanet İşleri Başkanlığı, Turkey (TURKEY) : [ fajr: 18°, isha: 17°, sunrise -7 min, dhuhr +5 min, asr +4 min, maghrib +7 min ]
+Spiritual Administration of Muslims of Russia (RUSSIA) : [ fajr: 18°, isha: 15°, sunrise -5 min, dhuhr +5 min, maghrib +5 min, summer: own night limits ]
+Dubai (DUBAI) : [ fajr: 18.2°, isha: 18.2°, sunrise -3.2 min, dhuhr +3 min, asr +1 min, maghrib +3 min ]
+Jabatan Kemajuan Islam Malaysia (JAKIM) : [ fajr: 18°, isha: 18°, fajr +2 min, sunrise -1 min, dhuhr +3 min, asr +2 min, maghrib +2 min, isha +2 min ]
+Tunisia (TUNISIA) : [ fajr: 18°, isha: 18°, fajr -1 min, dhuhr +7 min, maghrib +2 min, isha +1 min ]
+Algeria (ALGERIA) : [ fajr: 18°, isha: 17°, maghrib +3 min ]
+Kementerian Agama Republik Indonesia (KEMENAG) : [ fajr: 20°, isha: 18°, fajr +3 min, sunrise -3 min, dhuhr +4 min, asr +3 min, maghrib +3 min, isha +2 min ]
+Morocco (MOROCCO) : [ fajr: 19°, isha: 17°, sunrise -3 min, dhuhr +5 min, maghrib +5 min ]
+Comunidade Islamica de Lisboa (PORTUGAL) : [ fajr: 18°, isha: 77 min, dhuhr +5 min, maghrib +3 min ]
+Ministry of Awqaf, Islamic Affairs and Holy Places, Jordan (JORDAN) : [ fajr: 18°, isha: 18°, sunrise -6.5 min, maghrib +6.5 min ]
 ```
 
 `prayer-times madhab`
