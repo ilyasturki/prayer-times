@@ -33,3 +33,12 @@ fn the_published_crate_holds_only_what_builds_tests_and_documents_it() {
         assert!(listed.lines().any(|file| file == needed), "no {needed}");
     }
 }
+
+#[test]
+fn no_link_leads_to_the_old_account() {
+    for file in ["README.md", "Cargo.toml", "contrib/prayer-times.service"] {
+        let path = format!("{}/{file}", env!("CARGO_MANIFEST_DIR"));
+        let text = std::fs::read_to_string(path).unwrap().to_lowercase();
+        assert!(!text.contains("yasso9"), "{file} links to the old account");
+    }
+}
