@@ -314,9 +314,9 @@ where
 }
 
 pub(crate) fn parse_timezone(value: &str) -> Result<String, String> {
-    match value.parse::<chrono_tz::Tz>() {
-        Ok(_) => Ok(value.to_string()),
-        Err(_) => Err(format!(
+    match Zone::find(value) {
+        Some(_) => Ok(value.to_string()),
+        None => Err(format!(
             "unknown timezone `{value}`, expected a name such as Europe/Paris, \
              America/New_York or UTC (`timedatectl list-timezones` lists them all)"
         )),

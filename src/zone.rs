@@ -1,23 +1,27 @@
+use std::path::{Component, Path, PathBuf};
+
 use chrono::{DateTime, Duration, Local, NaiveDate, NaiveDateTime, Offset, TimeZone, Utc};
 
 use crate::config::utc_offset_hours;
 
 #[derive(Clone, Debug)]
 pub enum Zone {
-    System(tz::TimeZone, chrono_tz::Tz),
+    System(tz::TimeZone, Option<chrono_tz::Tz>),
     Embedded(chrono_tz::Tz),
     Local,
 }
 
 impl Zone {
-    pub fn load(name: Option<&str>) -> Self {
-        let Some(zone) = name.and_then(|name| name.parse::<chrono_tz::Tz>().ok()) else {
-            return Self::Local;
-        };
-        match system_zone(zone.name()) {
-            Some(system) => Self::System(system, zone),
-            None => Self::Embedded(zone),
+    pub fn find(name: &str) -> Option<Self> {
+        let embedded = name.parse::<chrono_tz::Tz>().ok();
+        match system_zone(name) {
+            Some(system) => Some(Self::System(system, embedded)),
+            None => embedded.map(Self::Embedded),
         }
+    }
+
+    pub fn load(name: Option<&str>) -> Self {
+        name.and_then(Self::find).unwrap_or(Self::Local)
     }
 
     fn offset_seconds(&self, instant: DateTime<Utc>) -> i32 {
@@ -26,7 +30,9 @@ impl Zone {
             Self::System(system, embedded) => {
                 match system.find_local_time_type(instant.timestamp()) {
                     Ok(local) => local.ut_offset(),
-                    Err(_) => Self::Embedded(*embedded).offset_seconds(instant),
+                    Err(_) => {
+                        embedded.map_or(0, |zone| Self::Embedded(zone).offset_seconds(instant))
+                    }
                 }
             }
             Self::Embedded(zone) => zone.offset_from_utc_datetime(&utc).fix().local_minus_utc(),
@@ -56,12 +62,13 @@ fn system_zone(name: &str) -> Option<tz::TimeZone> {
     if cfg!(test) {
         return None;
     }
+    let inside = |part| matches!(part, Component::Normal(_));
+    if !Path::new(name).components().all(inside) {
+        return None;
+    }
     let directories = match std::env::var_os("TZDIR") {
         Some(directory) => vec![directory.into()],
-        None => vec![
-            std::path::PathBuf::from("/etc/zoneinfo"),
-            "/usr/share/zoneinfo".into(),
-        ],
+        None => vec![PathBuf::from("/etc/zoneinfo"), "/usr/share/zoneinfo".into()],
     };
     directories.iter().find_map(|directory| {
         tz::TimeZone::from_tz_data(&std::fs::read(directory.join(name)).ok()?).ok()

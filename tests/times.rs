@@ -22,6 +22,7 @@ impl Sandbox {
     }
 
     fn run(&self, [latitude, longitude, timezone]: [&str; 3], args: &[&str]) -> (String, String) {
+        let option = (!timezone.is_empty()).then(|| format!("--timezone={timezone}"));
         let output = Command::new(env!("CARGO_BIN_EXE_prayer-times"))
             .env("XDG_CONFIG_HOME", &self.0)
             .env("HOME", &self.0)
@@ -29,7 +30,7 @@ impl Sandbox {
             .arg("--no-geolocation")
             .arg(format!("--latitude={latitude}"))
             .arg(format!("--longitude={longitude}"))
-            .args(["-t", timezone])
+            .args(option)
             .args(args)
             .output()
             .unwrap();
@@ -197,4 +198,25 @@ fn the_system_zoneinfo_comes_before_the_built_in_table() {
     )
     .unwrap();
     assert_eq!(dhuhr() - built_in, 120);
+}
+
+#[test]
+fn a_zone_only_the_system_knows_is_accepted() {
+    let sandbox = Sandbox::new("new-zone");
+    fs::create_dir_all(sandbox.0.join("zoneinfo/Europe")).unwrap();
+    fs::write(
+        sandbox.0.join("zoneinfo/Europe/Newtown"),
+        fixed_plus_three(),
+    )
+    .unwrap();
+    let dhuhr = |timezone| {
+        let place = ["48.8566", "2.3522", timezone];
+        let (prayers, _) = sandbox.run(place, &["prayers", "-d", "2026-01-15"]);
+        minutes(&prayers, "Dhuhr")
+    };
+
+    let paris = dhuhr("Europe/Paris");
+    assert_eq!(dhuhr("Europe/Newtown") - paris, 120);
+    fs::write(sandbox.config_file(), "timezone = \"Europe/Newtown\"\n").unwrap();
+    assert_eq!(dhuhr("") - paris, 120);
 }
