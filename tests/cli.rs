@@ -1,7 +1,7 @@
 mod common;
 
 use chrono::{Duration, Timelike};
-use common::{longitude_putting, now, paris, time_of, Bus, Home, PARIS};
+use common::{at_now, finish, longitude_putting, now, paris, time_of, Bus, Home, PARIS};
 use std::ffi::OsStr;
 use std::os::unix::ffi::OsStrExt;
 
@@ -46,7 +46,8 @@ fn next_adds_the_time_of_the_prayer_in_the_configured_timezone() {
         // Kathmandu is 5h45 ahead of UTC, so the same instant reads differently there
         for zone in ["UTC", "Asia/Kathmandu"] {
             let place = ["--no-geolocation", "-l", "0", "-L", &lon, "-t", zone];
-            let next = home.run_now(&[&place[..], &["next"]].concat());
+            let asked = home.command(&[&place[..], &["next"]].concat());
+            let next = finish(at_now(asked));
             let line = next.success().strip_suffix('\n').unwrap();
             let (countdown, at) = line.split_once(" (at ").expect(line);
             assert!(

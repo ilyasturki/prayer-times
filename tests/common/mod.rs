@@ -84,10 +84,6 @@ impl Home {
     pub fn run(&self, args: &[&str]) -> Output {
         finish(self.command(args))
     }
-
-    pub fn run_now(&self, args: &[&str]) -> Output {
-        finish(at_now(self.command(args)))
-    }
 }
 
 pub fn now() -> DateTime<Utc> {
