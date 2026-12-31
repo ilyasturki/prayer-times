@@ -9,8 +9,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 **Nix users:** change `github:Yasso9/prayer-times` to `github:ilyasturki/prayer-times` in your flake inputs: another account now holds the old name.
 
+### Added
+
+- `next` also shows the time of the prayer: `Fajr in 05H20 (at 06:45)`. What comes before the parenthesis is unchanged.
+- `no_geolocation = true` in the settings file works like `--no-geolocation`.
+
+### Changed
+
+- A wrong setting now stops the program with a message saying what to fix, instead of continuing with other values: broken settings file, unknown key, method, madhab, urgency or timezone, latitude without longitude (or the reverse), coordinates or minutes out of range, an interval of 0. Check your `config.toml` if a command starts failing after the upgrade: a misspelled key that was silently ignored is now refused.
+- The systemd service no longer restarts over a wrong setting; it sends one notification naming what to fix.
+- The daemon no longer quits when it starts without a network and has no location set: it retries until it finds one.
+- The sunrise and midnight notifications read `Sunrise` and `Midnight`, without `Adhan`.
+- `methods` shows the name to type for every method.
+
 ### Fixed
 
+- Negative latitudes and longitudes are accepted on the command line (`--longitude -74.0`).
+- Method, madhab and urgency names are accepted in any letter case (`-m turkey`).
+- The daemon now notifies Midnight when it arrives, not only 10 minutes before.
 - The project's links, the AUR packages, the Nix instructions and the service file point to `github.com/ilyasturki/prayer-times`.
 - `prayer-times-bin` installs the notification icon.
 - The AUR packages verify the checksum of every file they download.

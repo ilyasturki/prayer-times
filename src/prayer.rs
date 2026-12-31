@@ -89,6 +89,14 @@ impl Prayer {
             time_remaining.num_minutes() % 60
         )
     }
+    pub fn text_next(&self) -> String {
+        let nearest_minute = self.date_time() + Duration::seconds(30);
+        format!(
+            "{} (at {})",
+            self.text_duration(),
+            nearest_minute.format("%H:%M")
+        )
+    }
     pub fn text_time(&self) -> String {
         format!("{} at {}", self.event(), self.time())
         // format!("{} at {} the {}", self.event(), self.time(), self.date())
@@ -139,6 +147,22 @@ mod tests {
             previous.date(),
             NaiveDate::from_ymd_opt(2025, 10, 1).unwrap()
         );
+    }
+
+    #[test]
+    fn test_text_next_rounds_to_the_nearest_minute() {
+        let config = paris_config();
+        let mut rounded_up = false;
+        for day in 0..30 {
+            let fajr = Prayer::new(Event::Fajr, paris_date() + chrono::Days::new(day), &config);
+            let text = fajr.text_next();
+            let (_, at) = text.split_once(" (at ").expect(&text);
+            let at = chrono::NaiveTime::parse_from_str(at.trim_end_matches(')'), "%H:%M").unwrap();
+            let delta = (at - fajr.time()).num_seconds();
+            assert!((-29..=30).contains(&delta), "{at} for {}", fajr.time());
+            rounded_up |= delta > 0;
+        }
+        assert!(rounded_up);
     }
 
     #[test]

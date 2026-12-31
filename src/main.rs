@@ -19,9 +19,30 @@ use self::{
     madhab::Madhab, notification::notify_prayer,
 };
 
-use clap::Parser;
+use clap::error::ErrorKind;
+use clap::{CommandFactory, Parser};
 use daemon::run_daemon;
 use method::MethodVariant;
+
+// A wrong option in a service or an autostart entry would otherwise stop the daemon unseen
+fn refuse(err: clap::Error) -> ! {
+    let wrong_setting = matches!(
+        err.kind(),
+        ErrorKind::InvalidValue
+            | ErrorKind::ValueValidation
+            | ErrorKind::UnknownArgument
+            | ErrorKind::MissingRequiredArgument
+    );
+    let mut words = std::env::args().skip(1);
+    let other_command =
+        words.any(|word| word != "daemon" && Arguments::command().find_subcommand(&word).is_some());
+    if wrong_setting && !other_command {
+        let message = err.to_string();
+        let reason = message.split("\n\n").next().unwrap_or_default();
+        notification::notify_stopped(reason, &config::default_icon());
+    }
+    err.exit()
+}
 
 fn main() {
     env_logger::Builder::from_env(
@@ -29,7 +50,7 @@ fn main() {
     )
     .init();
 
-    let args = Arguments::parse();
+    let args = Arguments::try_parse().unwrap_or_else(|err| refuse(err));
 
     let default = Commands::default();
     let command = args.command.as_ref().unwrap_or(&default);
@@ -51,7 +72,7 @@ fn main() {
         Commands::Next => {
             let config = Config::new(&args);
             let prayer = prayers::next(&config);
-            println!("{}", prayer.text_duration());
+            println!("{}", prayer.text_next());
         }
         Commands::Prayers(list_prayers_args) => {
             let config = Config::new(&args);

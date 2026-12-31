@@ -2,6 +2,7 @@ pub mod generation;
 
 use std::path::PathBuf;
 
+use crate::config::{check_latitude, check_longitude, parse_name, parse_timezone};
 use crate::madhab::Madhab;
 use crate::method::MethodVariant;
 use crate::notification_urgency::NotifUrgency;
@@ -19,10 +20,12 @@ pub struct Arguments {
     pub command: Option<Commands>,
 
     /// Latitude. Defaults to the current location
-    #[arg(short = 'l', long)]
+    #[arg(short = 'l', long, requires = "longitude")]
+    #[arg(allow_negative_numbers = true, value_parser = latitude)]
     pub latitude: Option<f64>,
     /// Longitude. Defaults to the current location
-    #[arg(short = 'L', long)]
+    #[arg(short = 'L', long, requires = "latitude")]
+    #[arg(allow_negative_numbers = true, value_parser = longitude)]
     pub longitude: Option<f64>,
 
     /// Disable the IP-based geolocation fallback used when no location is set
@@ -30,14 +33,14 @@ pub struct Arguments {
     pub no_geolocation: bool,
 
     /// Timezone for prayer times (e.g., "America/New_York", "UTC") [default: system timezone]
-    #[arg(short = 't', long)]
+    #[arg(short = 't', long, value_parser = parse_timezone)]
     pub timezone: Option<String>,
 
     /// Calculation Method to use
-    #[arg(short = 'm', long)]
+    #[arg(short = 'm', long, value_parser = parse_name::<MethodVariant>)]
     pub method: Option<MethodVariant>,
     /// Madhab to use
-    #[arg(short = 'M', long)]
+    #[arg(short = 'M', long, value_parser = parse_name::<Madhab>)]
     pub madhab: Option<Madhab>,
     // /// Custom Fajr angle
     // #[arg(long)]
@@ -69,8 +72,30 @@ pub struct Arguments {
     pub icon: Option<PathBuf>,
 
     /// Notification urgency
-    #[arg(long)]
+    #[arg(long, value_parser = parse_name::<NotifUrgency>)]
     pub urgency: Option<NotifUrgency>,
+}
+
+fn latitude(value: &str) -> Result<f64, String> {
+    check_latitude(
+        value
+            .parse()
+            .map_err(|_| "expected a number from -90 to 90")?,
+    )
+}
+
+fn longitude(value: &str) -> Result<f64, String> {
+    check_longitude(
+        value
+            .parse()
+            .map_err(|_| "expected a number from -180 to 180")?,
+    )
+}
+
+impl Arguments {
+    pub fn runs_daemon(&self) -> bool {
+        matches!(self.command, None | Some(Commands::Daemon(_)))
+    }
 }
 
 #[derive(Subcommand)]
@@ -106,7 +131,7 @@ impl Default for Commands {
 #[derive(Args)]
 pub struct DaemonArgs {
     /// Interval in seconds for checking new prayers
-    #[arg(short, long)]
+    #[arg(short, long, value_parser = clap::value_parser!(u64).range(1..))]
     pub interval: Option<u64>,
 }
 

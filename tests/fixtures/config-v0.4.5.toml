@@ -1,0 +1,14 @@
+[prayer]
+method = "MWL"
+madhab = "Shafi"
+fajr_mod = 0
+dhuhr_mod = 0
+asr_mod = 0
+maghrib_mod = 0
+isha_mod = 0
+
+[notification]
+notify_before = false
+urgency = "Critical"
+icon = "prayer-times"
+interval = 20

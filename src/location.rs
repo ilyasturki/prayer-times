@@ -1,15 +1,51 @@
 use std::time::Duration;
 
-use serde::Deserialize;
+use serde::de::Error as _;
 use serde::Serialize;
+use serde::{Deserialize, Deserializer};
+
+use crate::config::{check_latitude, check_longitude, validate_location};
 
 // ip-api.com serves its free tier over plain HTTP only; with no IP in the path it locates the caller.
 const GEOLOCATION_URL: &str = "http://ip-api.com/json/?fields=status,message,country,city,lat,lon";
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(try_from = "WrittenLocation")]
 pub struct Location {
     pub lat: f64,
     pub lon: f64,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WrittenLocation {
+    #[serde(default, deserialize_with = "latitude")]
+    lat: Option<f64>,
+    #[serde(default, deserialize_with = "longitude")]
+    lon: Option<f64>,
+}
+
+impl TryFrom<WrittenLocation> for Location {
+    type Error = &'static str;
+
+    fn try_from(written: WrittenLocation) -> Result<Self, Self::Error> {
+        match (written.lat, written.lon) {
+            (Some(lat), Some(lon)) => Ok(Self { lat, lon }),
+            (Some(_), None) => Err("[location] has lat without lon: add lon, from -180 to 180"),
+            (None, Some(_)) => Err("[location] has lon without lat: add lat, from -90 to 90"),
+            (None, None) => Err("[location] needs lat, from -90 to 90, and lon, from -180 to 180"),
+        }
+    }
+}
+
+fn latitude<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<f64>, D::Error> {
+    let value = f64::deserialize(deserializer)?;
+    check_latitude(value).map(Some).map_err(D::Error::custom)
+}
+
+fn longitude<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<f64>, D::Error> {
+    let value = f64::deserialize(deserializer)?;
+    check_longitude(value).map(Some).map_err(D::Error::custom)
 }
 
 #[derive(Deserialize, Debug)]
@@ -48,13 +84,10 @@ fn parse_geolocation(body: &str) -> Result<(Location, IpApiResponse), String> {
     Ok((Location { lat, lon }, response))
 }
 
-pub fn current_location() -> Option<Location> {
-    let body = fetch_geolocation()
-        .map_err(|err| log::warn!("Location auto-detection failed: {err}"))
-        .ok()?;
-    let (location, info) = parse_geolocation(&body)
-        .map_err(|err| log::warn!("Location auto-detection failed: {err}"))
-        .ok()?;
+pub fn current_location() -> Result<Location, String> {
+    let body = fetch_geolocation().map_err(|err| err.to_string())?;
+    let (location, info) = parse_geolocation(&body)?;
+    validate_location(&location)?;
 
     log::info!(
         "Location auto-detected: lat={}, lon={}, city={}, country={}",
@@ -64,7 +97,26 @@ pub fn current_location() -> Option<Location> {
         info.country.unwrap_or_default(),
     );
 
-    Some(location)
+    Ok(location)
+}
+
+// Only the first failure is a warning: a machine can stay offline for days
+pub fn wait_for_location() -> Location {
+    const LONGEST_DELAY: u64 = 60;
+    let mut delay = 1;
+    let mut failed_before = false;
+    loop {
+        match current_location() {
+            Ok(location) => return location,
+            Err(err) if failed_before => log::debug!("Location auto-detection failed: {err}"),
+            Err(err) => {
+                log::warn!("Location auto-detection failed, retrying until it works: {err}")
+            }
+        }
+        failed_before = true;
+        std::thread::sleep(Duration::from_secs(delay));
+        delay = (delay * 2).min(LONGEST_DELAY);
+    }
 }
 
 #[cfg(test)]

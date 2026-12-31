@@ -126,6 +126,8 @@ systemctl --user enable --now prayer-times.service
 journalctl --user -u prayer-times -f
 ```
 
+The service is restarted after a crash, not on a wrong setting: it then sends one notification naming what to fix and stays failed until you run `systemctl --user restart prayer-times`.
+
 NixOS users can skip the manual `systemctl` call by setting `services.prayer-times.enable = true;` after importing `prayer-times.nixosModules.default`.
 
 Daemon output uses the `log` crate. The default level is `info`; per-tick chatter (next-prayer countdown, sleep notice) sits at `debug`. Override with `RUST_LOG=debug` (or `warn`, etc.).
@@ -159,9 +161,11 @@ lat = 48.8566
 lon = 2.3522
 ```
 
-`timezone` and `[location]` live at the top of the file, above the `[prayer]` and `[notification]` sections.
+`timezone` and `[location]` live at the top of the file, above the `[prayer]` and `[notification]` sections, as does `no_geolocation = true`, which works like `--no-geolocation`.
 
-If you specify CLI arguments, they take precedence over what you have in your config. If you don't specify any latitude and longitude, they will be inferred from your IP address. IP-based location is not very accurate, so specifying your own latitude and longitude is recommended for more accurate prayer times. CLI flags use `--latitude` and `--longitude`.
+Method, madhab and urgency names are accepted in any letter case. A wrong setting, in the file or on the command line (broken syntax, unknown key or name, unknown timezone, latitude without longitude, coordinates out of range), stops every command that computes times with a message saying what to fix; `config`, `methods` and `madhab` keep working.
+
+If you specify CLI arguments, they take precedence over what you have in your config. If you don't specify any latitude and longitude, they will be inferred from your IP address. IP-based location is not very accurate, so specifying your own latitude and longitude is recommended for more accurate prayer times. CLI flags use `--latitude` and `--longitude`, which go together. When the location cannot be detected, the daemon keeps trying until the network is there; the other commands stop with a message.
 
 > **Privacy note:** When no location is configured, the program asks [ip-api.com](https://ip-api.com) over plain HTTP to locate your public IP address on every launch. If you'd rather not make that request, set a location explicitly or pass `--no-geolocation` to disable the fallback.
 
@@ -169,7 +173,7 @@ If you specify CLI arguments, they take precedence over what you have in your co
 
 `prayer-times next`
 ```
-Dhuhr in 01H13
+Dhuhr in 01H13 (at 13:36)
 ```
 
 `prayer-times prayers`
@@ -186,28 +190,28 @@ Midnight at 01:36:18
 
 `prayer-times methods`
 ```
-Muslim World League : [ fajr: 18°, isha: 17° ]
+Muslim World League (MWL) : [ fajr: 18°, isha: 17° ]
 Islamic Society of North America (ISNA) : [ fajr: 15°, isha: 15° ]
-Egyptian General Authority of Survey : [ fajr: 19.5°, isha: 17.5° ]
-Umm Al-Qura University, Makkah : [ fajr: 18.5°, isha: 90 min ]
-University of Islamic Sciences, Karachi : [ fajr: 18°, isha: 18° ]
-Institute of Geophysics, University of Tehran : [ fajr: 17.7°, isha: 14° ]
-Shia Ithna-Ashari, Leva Institute, Qum : [ fajr: 16°, isha: 14° ]
-Gulf Region : [ fajr: 19.5°, isha: 90 min ]
-Kuwait : [ fajr: 18°, isha: 17.5° ]
-Qatar : [ fajr: 18°, isha: 90 min ]
-Majlis Ugama Islam Singapura, Singapore : [ fajr: 20°, isha: 18° ]
-Union Organization Islamic de France : [ fajr: 12°, isha: 12° ]
-Diyanet İşleri Başkanlığı, Turkey : [ fajr: 18°, isha: 17° ]
-Spiritual Administration of Muslims of Russia : [ fajr: 16°, isha: 15° ]
-Dubai : [ fajr: 18.2°, isha: 18.2° ]
+Egyptian General Authority of Survey (EGYPT) : [ fajr: 19.5°, isha: 17.5° ]
+Umm Al-Qura University, Makkah (MAKKAH) : [ fajr: 18.5°, isha: 90 min ]
+University of Islamic Sciences, Karachi (KARACHI) : [ fajr: 18°, isha: 18° ]
+Institute of Geophysics, University of Tehran (TEHRAN) : [ fajr: 17.7°, isha: 14° ]
+Shia Ithna-Ashari, Leva Institute, Qum (JAFARI) : [ fajr: 16°, isha: 14° ]
+Gulf Region (GULF) : [ fajr: 19.5°, isha: 90 min ]
+Kuwait (KUWAIT) : [ fajr: 18°, isha: 17.5° ]
+Qatar (QATAR) : [ fajr: 18°, isha: 90 min ]
+Majlis Ugama Islam Singapura, Singapore (SINGAPORE) : [ fajr: 20°, isha: 18° ]
+Union Organization Islamic de France (FRANCE) : [ fajr: 12°, isha: 12° ]
+Diyanet İşleri Başkanlığı, Turkey (TURKEY) : [ fajr: 18°, isha: 17° ]
+Spiritual Administration of Muslims of Russia (RUSSIA) : [ fajr: 16°, isha: 15° ]
+Dubai (DUBAI) : [ fajr: 18.2°, isha: 18.2° ]
 Jabatan Kemajuan Islam Malaysia (JAKIM) : [ fajr: 20°, isha: 18° ]
-Tunisia : [ fajr: 18°, isha: 18° ]
-Algeria : [ fajr: 18°, isha: 17° ]
-Kementerian Agama Republik Indonesia : [ fajr: 20°, isha: 18° ]
-Morocco : [ fajr: 19°, isha: 17° ]
-Comunidade Islamica de Lisboa : [ fajr: 18°, isha: 77 min ]
-Ministry of Awqaf, Islamic Affairs and Holy Places, Jordan : [ fajr: 18°, isha: 18° ]
+Tunisia (TUNISIA) : [ fajr: 18°, isha: 18° ]
+Algeria (ALGERIA) : [ fajr: 18°, isha: 17° ]
+Kementerian Agama Republik Indonesia (KEMENAG) : [ fajr: 20°, isha: 18° ]
+Morocco (MOROCCO) : [ fajr: 19°, isha: 17° ]
+Comunidade Islamica de Lisboa (PORTUGAL) : [ fajr: 18°, isha: 77 min ]
+Ministry of Awqaf, Islamic Affairs and Holy Places, Jordan (JORDAN) : [ fajr: 18°, isha: 18° ]
 ```
 
 `prayer-times madhab`

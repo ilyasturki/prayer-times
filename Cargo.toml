@@ -26,3 +26,7 @@ strum = "0.28.0"
 strum_macros = "0.28.0"
 toml = "1.2.3"
 ureq = { version = "3.5.2", default-features = false }
+
+[dev-dependencies]
+zbus = { version = "6.5.0", default-features = false, features = ["default-rt", "service"] }
+zruntime = "0.2.4"

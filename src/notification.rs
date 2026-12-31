@@ -1,13 +1,14 @@
 use crate::config::{Config, ICON_NAME};
+use crate::event::Event;
 use crate::prayer::Prayer;
 use notify_rust::{Notification, Urgency};
 use std::path::{Path, PathBuf};
 
-fn send_notification(summary: String, urgency: Urgency, icon: PathBuf) {
+fn send_notification(summary: &str, body: &str, urgency: Urgency, icon: &Path) {
     let mut notification = Notification::new(); // so the notification will live
-    let notification = notification.summary(&summary).urgency(urgency);
+    let notification = notification.summary(summary).body(body).urgency(urgency);
 
-    if let Some(icon_str) = resolve_icon(&icon).to_str() {
+    if let Some(icon_str) = resolve_icon(icon).to_str() {
         notification.icon(icon_str);
     }
 
@@ -26,18 +27,32 @@ fn resolve_icon(icon: &Path) -> PathBuf {
     std::fs::canonicalize(icon).unwrap_or_else(|_| PathBuf::from(ICON_NAME))
 }
 
+// Sunrise and Midnight mark a time, no adhan is called for them
+fn title(event: Event) -> String {
+    match event {
+        Event::Sunrise | Event::Midnight => event.to_string(),
+        _ => format!("Adhan {event}"),
+    }
+}
+
 pub fn notify_prayer(prayer: &Prayer, config: &Config) {
-    let summary = format!("Adhan {}", prayer.event());
-    send_notification(summary, config.urgency(), config.icon());
+    let summary = title(prayer.event());
+    send_notification(&summary, "", config.urgency(), &config.icon());
+}
+
+pub fn notify_stopped(reason: &str, icon: &Path) {
+    // Some notification servers read the body as markup and drop what is between < and >
+    let body = reason.replace(['<', '>'], "");
+    send_notification("Prayer times stopped", &body, Urgency::Critical, icon);
 }
 
 pub fn notify_before_prayer(prayer: &Prayer, duration: chrono::Duration, config: &Config) {
     let summary = format!(
-        "Adhan {} in {} minutes",
-        prayer.event(),
+        "{} in {} minutes",
+        title(prayer.event()),
         duration.num_minutes()
     );
-    send_notification(summary, Urgency::Low, config.icon());
+    send_notification(&summary, "", Urgency::Low, &config.icon());
 }
 
 #[cfg(test)]

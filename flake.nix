@@ -111,6 +111,8 @@
                 Type = "simple";
                 ExecStart = "${cfg.package}/bin/prayer-times daemon";
                 Restart = "on-failure";
+                # 1 and 2 are wrong settings, which a restart cannot fix
+                RestartPreventExitStatus = "1 2";
                 RestartSec = 10;
               };
             };

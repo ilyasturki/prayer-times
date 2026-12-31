@@ -6,6 +6,7 @@ use strum_macros::EnumIter;
 use strum_macros::EnumString;
 
 #[derive(Default, Debug, Clone, EnumString, Serialize, Deserialize, EnumIter, Display)]
+#[strum(ascii_case_insensitive)]
 pub enum Madhab {
     #[default]
     Shafi,

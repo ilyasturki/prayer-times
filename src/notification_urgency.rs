@@ -1,9 +1,10 @@
 use notify_rust::Urgency;
 use serde::Deserialize;
 use serde::Serialize;
-use strum_macros::EnumString;
+use strum_macros::{Display, EnumIter, EnumString};
 
-#[derive(Default, Debug, Clone, EnumString, Serialize, Deserialize)]
+#[derive(Default, Debug, Clone, EnumString, Serialize, Deserialize, EnumIter, Display)]
+#[strum(ascii_case_insensitive)]
 pub enum NotifUrgency {
     Low,
     Normal,
