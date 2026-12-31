@@ -19,9 +19,7 @@ pub fn is_due(config: &Config, prayer: &Prayer) -> bool {
 
 // Midnight is never "current", so it is due for as long as nothing has followed it
 fn is_due_at(config: &Config, prayer: &Prayer, now: DateTime<Utc>) -> bool {
-    let next = next_after(config, now);
-    next.previous() == *prayer
-        || last_passed(config, now).is_some_and(|last| last.instant() == prayer.instant())
+    last_passed(config, now).is_some_and(|last| last.instant() == prayer.instant())
 }
 
 // Prayers can share a minute, on the shortest days or under the middle-of-the-night rule
