@@ -1,8 +1,6 @@
 #![allow(dead_code)]
 
-use chrono::{
-    DateTime, Duration, DurationRound, NaiveDate, NaiveDateTime, NaiveTime, Timelike, Utc,
-};
+use chrono::{DateTime, Duration, DurationRound, NaiveDate, NaiveDateTime, NaiveTime, Utc};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
@@ -343,7 +341,7 @@ pub fn skipped(program: &str) {
     let _ = writeln!(std::io::stderr(), "skipped {test}: {program} not found");
 }
 
-pub const EVENTS: [&str; 7] = [
+const EVENTS: [&str; 7] = [
     "Fajr", "Sunrise", "Dhuhr", "Asr", "Maghrib", "Isha", "Midnight",
 ];
 
@@ -375,10 +373,7 @@ pub fn instants(
             // Around longitude 0, only Midnight can fall on the next day
             let next_day = event == "Midnight" && time < NaiveTime::from_hms_opt(12, 0, 0).unwrap();
             let date = date + Duration::days(i64::from(next_day));
-            (
-                event,
-                date.and_time(time).with_nanosecond(0).unwrap().and_utc(),
-            )
+            (event, date.and_time(time).and_utc())
         })
         .collect()
 }
@@ -390,7 +385,7 @@ pub struct Simulated<'a> {
     stdin: ChildStdin,
     sleeps: Receiver<u64>,
     stderr: PathBuf,
-    pub now: DateTime<Utc>,
+    now: DateTime<Utc>,
     // Seconds the daemon asked to sleep, last time
     pub slept: u64,
     heard: Vec<(DateTime<Utc>, Notification)>,
