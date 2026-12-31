@@ -64,8 +64,12 @@ impl Prayer {
 
     // Returns the time remaining for the next prayer to happen
     pub fn time_remaining(&self) -> Duration {
+        self.time_remaining_from(Utc::now())
+    }
+
+    pub fn time_remaining_from(&self, now: DateTime<Utc>) -> Duration {
         // Instants, not wall-clock times: a clock change does not alter how long is left
-        let duration = self.instant.signed_duration_since(Utc::now());
+        let duration = self.instant.signed_duration_since(now);
 
         // The time remaining should not be negative
         if duration < Duration::zero() {

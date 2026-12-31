@@ -114,7 +114,7 @@ mod tests {
         build, cairo_config, delhi_config, istanbul_config, makkah_config, medina_config,
         paris_config, paris_config_with_modifications, simple, Fixture,
     };
-    use chrono::{Datelike, NaiveDateTime};
+    use chrono::{Datelike, NaiveDateTime, Timelike};
 
     fn paris_at(date: (i32, u32, u32), time: (u32, u32)) -> NaiveDateTime {
         NaiveDate::from_ymd_opt(date.0, date.1, date.2)
@@ -341,17 +341,20 @@ mod tests {
         assert_eq!(seen(&current.previous()), (Event::Maghrib, 21));
     }
 
-    // Paris leaps from 02:00 to 03:00 on 2027-03-28 and goes back on 2027-10-31.
+    // Paris leaps from 02:00 to 03:00 on 2027-03-28 and goes back on 2027-10-31:
+    // Fajr comes at 06:28 and 06:25, five and a half and seven and a half hours after midnight.
     #[test]
     fn test_countdowns_span_real_time_across_clock_changes() {
         let config = paris_config();
-        for (eve, day) in [((3, 27), (3, 28)), ((10, 30), (10, 31))] {
-            let fajr = |(month, day)| {
-                let date = NaiveDate::from_ymd_opt(2027, month, day).unwrap();
-                Prayer::new(Event::Fajr, date, &config)
-            };
-            let hours = (fajr(day).instant() - fajr(eve).instant()).num_minutes() as f64 / 60.;
-            assert!((hours - 24.).abs() < 0.1, "{hours} hours between two Fajr");
+        for (month, day, midnight_utc, on_the_clock, real) in [
+            (3, 28, "2027-03-27T23:00:00Z", 6, 5),
+            (10, 31, "2027-10-30T22:00:00Z", 6, 7),
+        ] {
+            let date = NaiveDate::from_ymd_opt(2027, month, day).unwrap();
+            let fajr = Prayer::new(Event::Fajr, date, &config);
+            assert_eq!(fajr.time().hour(), on_the_clock);
+            let left = fajr.time_remaining_from(midnight_utc.parse().unwrap());
+            assert_eq!(left.num_hours(), real, "{date}");
         }
     }
 
