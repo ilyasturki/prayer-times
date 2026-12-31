@@ -51,7 +51,9 @@ impl<'a> PrayerDaemon<'a> {
         // If it's not the current prayer, it means that the system have been suspended
         // so we are currently in an other prayer
         if prayers::is_due(self.config, &self.next_prayer) {
-            notify_prayer(&self.next_prayer, self.config);
+            for prayer in prayers::at_the_same_time(self.config, &self.next_prayer) {
+                notify_prayer(&prayer, self.config);
+            }
         }
 
         // Update next prayer
@@ -67,11 +69,9 @@ impl<'a> PrayerDaemon<'a> {
     }
 
     fn notify_before_prayer(&mut self) {
-        notify_before_prayer(
-            &self.next_prayer,
-            self.next_prayer.time_remaining(),
-            self.config,
-        );
+        for prayer in prayers::at_the_same_time(self.config, &self.next_prayer) {
+            notify_before_prayer(&prayer, self.next_prayer.time_remaining(), self.config);
+        }
         self.is_notified_before = true;
     }
 

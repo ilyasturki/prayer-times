@@ -20,7 +20,15 @@ pub fn is_due(config: &Config, prayer: &Prayer) -> bool {
 // Midnight is never "current", so it is due for as long as nothing has followed it
 fn is_due_at(config: &Config, prayer: &Prayer, now: DateTime<Utc>) -> bool {
     let next = next_after(config, now);
-    next.previous() == *prayer || last_passed(config, now).is_some_and(|last| last == *prayer)
+    next.previous() == *prayer
+        || last_passed(config, now).is_some_and(|last| last.instant() == prayer.instant())
+}
+
+// Prayers can share a minute, on the shortest days or under the middle-of-the-night rule
+pub fn at_the_same_time(config: &Config, prayer: &Prayer) -> Vec<Prayer> {
+    let mut prayers = timeline(config, prayer.date());
+    prayers.retain(|other| other.instant() == prayer.instant());
+    prayers
 }
 
 fn last_passed(config: &Config, now: DateTime<Utc>) -> Option<Prayer> {
@@ -99,13 +107,14 @@ pub fn list_prayers(config: &Config) -> [Prayer; 8] {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::high_latitude::HighLatitude;
     use crate::madhab::Madhab;
     use crate::method::MethodVariant;
     use crate::test_util::{
-        cairo_config, delhi_config, istanbul_config, makkah_config, medina_config, paris_config,
-        paris_config_with_modifications, simple,
+        build, cairo_config, delhi_config, istanbul_config, makkah_config, medina_config,
+        paris_config, paris_config_with_modifications, simple, Fixture,
     };
-    use chrono::NaiveDateTime;
+    use chrono::{Datelike, NaiveDateTime};
 
     fn paris_at(date: (i32, u32, u32), time: (u32, u32)) -> NaiveDateTime {
         NaiveDate::from_ymd_opt(date.0, date.1, date.2)
@@ -214,6 +223,135 @@ mod tests {
                     "{event} should be current once passed"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn test_every_prayer_midnight_included_is_due_until_the_next_one() {
+        let config = paris_config();
+        let date = NaiveDate::from_ymd_opt(2025, 10, 2).unwrap();
+        let second = chrono::Duration::seconds(1);
+        for event in [
+            Event::Fajr,
+            Event::Sunrise,
+            Event::Dhuhr,
+            Event::Asr,
+            Event::Maghrib,
+            Event::Isha,
+            Event::Midnight,
+        ] {
+            let prayer = Prayer::new(event, date, &config);
+            let mut following = next_after(&config, prayer.instant() + second);
+            // Isha stays the current prayer through Midnight
+            if event == Event::Isha {
+                following = next_after(&config, following.instant() + second);
+            }
+            assert!(
+                is_due_at(&config, &prayer, prayer.instant() + second),
+                "{event} should be due once passed"
+            );
+            assert!(
+                !is_due_at(&config, &prayer, following.instant() + second),
+                "{event} should not be due after {}",
+                following.event()
+            );
+        }
+    }
+
+    // Tromsø 2026-11-27 has Asr and Maghrib in one minute, and Oslo's June nights under
+    // the middle rule put Isha, Midnight and Fajr together.
+    #[test]
+    fn test_prayers_sharing_a_minute_are_all_due() {
+        let date = |month, day| NaiveDate::from_ymd_opt(2026, month, day).unwrap();
+        for (lat, lon, rule, day, first, together) in [
+            (
+                69.65,
+                18.96,
+                HighLatitude::Angle,
+                date(11, 27),
+                Event::Asr,
+                vec![Event::Asr, Event::Maghrib],
+            ),
+            (
+                59.9139,
+                10.7522,
+                HighLatitude::Middle,
+                date(6, 21),
+                Event::Isha,
+                vec![Event::Isha, Event::Midnight, Event::Fajr],
+            ),
+        ] {
+            let config = build(Fixture {
+                lat,
+                lon,
+                tz: "Europe/Oslo",
+                method: MethodVariant::MWL,
+                madhab: Madhab::Shafi,
+                fajr_mod: None,
+                dhuhr_mod: None,
+                asr_mod: None,
+                maghrib_mod: None,
+                isha_mod: None,
+                high_latitude: Some(rule),
+            });
+            let prayer = Prayer::new(first, day, &config);
+            let sharing = at_the_same_time(&config, &prayer);
+            assert_eq!(
+                sharing.iter().map(Prayer::event).collect::<Vec<_>>(),
+                together
+            );
+            let after = prayer.instant() + chrono::Duration::seconds(1);
+            for other in sharing {
+                assert!(is_due_at(&config, &other, after), "{}", other.event());
+            }
+        }
+    }
+
+    // Oslo 2026-06-21: Isha falls at 00:12 and Midnight at 01:19, both on the 22nd.
+    #[test]
+    fn test_oslo_june_prayers_follow_their_real_date_around_midnight() {
+        let config = simple(
+            59.9139,
+            10.7522,
+            "Europe/Oslo",
+            MethodVariant::MWL,
+            Madhab::Shafi,
+        );
+        let at = |day, hour, minute| {
+            paris_instant(
+                &config,
+                NaiveDate::from_ymd_opt(2026, 6, day)
+                    .unwrap()
+                    .and_hms_opt(hour, minute, 0)
+                    .unwrap(),
+            )
+        };
+        let seen = |prayer: &Prayer| (prayer.event(), prayer.date_time().date().day());
+
+        let next = next_after(&config, at(21, 23, 50));
+        let current = next.previous();
+        assert_eq!(seen(&next), (Event::Isha, 22));
+        assert_eq!(seen(&current), (Event::Maghrib, 21));
+        assert_eq!(seen(&current.previous()), (Event::Asr, 21));
+
+        let next = next_after(&config, at(22, 0, 30));
+        let current = next.previous();
+        assert_eq!(seen(&next), (Event::Midnight, 22));
+        assert_eq!(seen(&current), (Event::Isha, 22));
+        assert_eq!(seen(&current.previous()), (Event::Maghrib, 21));
+    }
+
+    // Paris leaps from 02:00 to 03:00 on 2027-03-28 and goes back on 2027-10-31.
+    #[test]
+    fn test_countdowns_span_real_time_across_clock_changes() {
+        let config = paris_config();
+        for (eve, day) in [((3, 27), (3, 28)), ((10, 30), (10, 31))] {
+            let fajr = |(month, day)| {
+                let date = NaiveDate::from_ymd_opt(2027, month, day).unwrap();
+                Prayer::new(Event::Fajr, date, &config)
+            };
+            let hours = (fajr(day).instant() - fajr(eve).instant()).num_minutes() as f64 / 60.;
+            assert!((hours - 24.).abs() < 0.1, "{hours} hours between two Fajr");
         }
     }
 

@@ -2,6 +2,7 @@
 
 use crate::arguments::Arguments;
 use crate::config::Config;
+use crate::high_latitude::HighLatitude;
 use crate::madhab::Madhab;
 use crate::method::MethodVariant;
 
@@ -16,6 +17,7 @@ pub struct Fixture {
     pub asr_mod: Option<i8>,
     pub maghrib_mod: Option<i8>,
     pub isha_mod: Option<i8>,
+    pub high_latitude: Option<HighLatitude>,
 }
 
 pub fn build(f: Fixture) -> Config {
@@ -32,7 +34,7 @@ pub fn build(f: Fixture) -> Config {
         asr_mod: f.asr_mod,
         maghrib_mod: f.maghrib_mod,
         isha_mod: f.isha_mod,
-        high_latitude: None,
+        high_latitude: f.high_latitude,
         notify_before: None,
         icon: None,
         urgency: None,
@@ -58,6 +60,7 @@ pub fn simple(
         asr_mod: None,
         maghrib_mod: None,
         isha_mod: None,
+        high_latitude: None,
     })
 }
 
@@ -133,5 +136,6 @@ pub fn paris_config_with_modifications() -> Config {
         asr_mod: Some(3),
         maghrib_mod: Some(-1),
         isha_mod: Some(4),
+        high_latitude: None,
     })
 }

@@ -224,12 +224,35 @@ pub struct AstronomicalMeasures {
 }
 impl AstronomicalMeasures {
     pub fn new(date: NaiveDate, config: &Config) -> Self {
+        let mut measures = Self::computed(date, config);
+
+        // The middle rule puts Isha, Midnight and the next Fajr together, reckoned from two days
+        if config.high_latitude() == Some(HighLatitude::Middle) {
+            if let Some(tomorrow) = date.succ_opt() {
+                let next_fajr = Self::computed(tomorrow, config).instant(Event::Fajr);
+                let since_midnight = next_fajr - date.and_time(NaiveTime::MIN).and_utc();
+                let latest = since_midnight.num_minutes() as f64 / 60. - measures.noon;
+                measures.day.isha = measures.day.isha.min(latest);
+                measures.day.midnight = measures.day.midnight.min(latest);
+            }
+        }
+
+        // The user's own minutes come last, so that nothing else moves with them
+        measures.day.fajr += config.offset(Event::Fajr);
+        measures.day.dhuhr += config.offset(Event::Dhuhr);
+        measures.day.asr += config.offset(Event::Asr);
+        measures.day.maghrib += config.offset(Event::Maghrib);
+        measures.day.isha += config.offset(Event::Isha);
+        measures
+    }
+
+    fn computed(date: NaiveDate, config: &Config) -> Self {
         // https://praytimes.org/calculation#dhuhr
         let offset = config.timezone_offset(date);
         let equation_of_time = Sun::on(date).equation_of_time;
         let noon = normalize_hours(12. + offset - config.lon() / 15. - equation_of_time) - offset;
 
-        let (mut day, estimated) = match Day::new(date, config.lat(), config.lon(), config) {
+        let (day, estimated) = match Day::new(date, config.lat(), config.lon(), config) {
             Some(day) => (day, false),
             // Where the sun never rises or never sets, mosques keep Mecca's intervals around local noon
             None => (
@@ -238,13 +261,6 @@ impl AstronomicalMeasures {
                 true,
             ),
         };
-
-        // The user's own minutes come last, so that nothing else moves with them
-        day.fajr += config.offset(Event::Fajr);
-        day.dhuhr += config.offset(Event::Dhuhr);
-        day.asr += config.offset(Event::Asr);
-        day.maghrib += config.offset(Event::Maghrib);
-        day.isha += config.offset(Event::Isha);
 
         Self {
             date,
@@ -359,6 +375,71 @@ mod tests {
             };
             let difference = from_dhuhr(&measures) - from_dhuhr(&mecca);
             assert!(difference.num_minutes().abs() <= 1, "{event}");
+        }
+    }
+
+    #[test]
+    fn test_a_year_of_northern_and_southern_days_stays_in_order() {
+        use crate::high_latitude::HighLatitude;
+        use crate::madhab::Madhab;
+        use crate::method::MethodVariant;
+        use crate::test_util::Fixture;
+        use chrono::Datelike;
+
+        for (lat, lon, tz) in [
+            (48.8566, 2.3522, "Europe/Paris"),
+            (51.5074, -0.1278, "Europe/London"),
+            (59.9139, 10.7522, "Europe/Oslo"),
+            (69.65, 18.96, "Europe/Oslo"),
+            (-54.8, -68.3, "America/Argentina/Ushuaia"),
+        ] {
+            for method in [
+                MethodVariant::MWL,
+                MethodVariant::FRANCE,
+                MethodVariant::RUSSIA,
+            ] {
+                for rule in [
+                    HighLatitude::Angle,
+                    HighLatitude::Middle,
+                    HighLatitude::Seventh,
+                ] {
+                    let config = crate::test_util::build(Fixture {
+                        lat,
+                        lon,
+                        tz,
+                        method,
+                        madhab: Madhab::Shafi,
+                        fajr_mod: None,
+                        dhuhr_mod: None,
+                        asr_mod: None,
+                        maghrib_mod: None,
+                        isha_mod: None,
+                        high_latitude: Some(rule),
+                    });
+                    let mut date = NaiveDate::from_ymd_opt(2026, 1, 1).unwrap();
+                    while date.year() < 2028 {
+                        let today = AstronomicalMeasures::new(date, &config);
+                        date = date.succ_opt().unwrap();
+                        let tomorrow = AstronomicalMeasures::new(date, &config);
+                        let at = |event| today.instant(event);
+                        let next_fajr = tomorrow.instant(Event::Fajr);
+                        assert!(
+                            at(Event::Fajr) < at(Event::Sunrise)
+                                && at(Event::Sunrise) <= at(Event::Dhuhr)
+                                && at(Event::Dhuhr) <= at(Event::Asr)
+                                && at(Event::Asr) <= at(Event::Maghrib)
+                                && at(Event::Maghrib) < at(Event::Isha)
+                                && at(Event::Isha) <= next_fajr
+                                && at(Event::Maghrib) < at(Event::Midnight)
+                                // Where one day is estimated and the other is not, they do not meet
+                                && (today.estimated() != tomorrow.estimated()
+                                    || at(Event::Midnight) <= next_fajr),
+                            "{tz} {lat} {method:?} {rule:?} {}",
+                            today.date()
+                        );
+                    }
+                }
+            }
         }
     }
 }
