@@ -92,16 +92,22 @@ struct Day {
 
 impl Day {
     // None when the sun does not both rise and set
-    fn new(date: NaiveDate, latitude: f64, longitude: f64, config: &Config) -> Option<Self> {
+    fn new(
+        date: NaiveDate,
+        solar_date: NaiveDate,
+        latitude: f64,
+        longitude: f64,
+        config: &Config,
+    ) -> Option<Self> {
         let method = config.method();
-        let sun = Sun::on(date);
+        let sun = Sun::on(solar_date);
         // Hours from solar noon to an altitude, before noon when side is -1 and after when 1
         let reach = |altitude: f64, side: f64| {
             let mut hours = sun.hours_from_noon(altitude, latitude)?;
             if !method.noon_sun {
                 for _ in 0..2 {
                     let from_noon_utc = side * hours - longitude / 15.;
-                    let then = Sun::at(julian_day(date) - 2_451_545.0 + from_noon_utc / 24.);
+                    let then = Sun::at(julian_day(solar_date) - 2_451_545.0 + from_noon_utc / 24.);
                     let Some(there) = then.hours_from_noon(altitude, latitude) else {
                         break;
                     };
@@ -245,15 +251,23 @@ impl AstronomicalMeasures {
 
     fn computed(date: NaiveDate, config: &Config) -> Self {
         // https://praytimes.org/calculation#dhuhr
-        let offset = config.timezone_offset(date);
-        let equation_of_time = Sun::on(date).equation_of_time;
-        let noon = normalize_hours(12. + offset - config.lon() / 15. - equation_of_time) - offset;
+        let local_noon = 12. + config.timezone_offset(date)
+            - config.lon() / 15.
+            - Sun::on(date).equation_of_time;
+        // By the date line, the solar noon of a date falls on its neighbour in UTC
+        let days = ((normalize_hours(local_noon) - local_noon) / 24.).round() as i64;
+        let solar_date = date
+            .checked_add_signed(Duration::days(days))
+            .unwrap_or(date);
+        let noon =
+            12. + 24. * days as f64 - config.lon() / 15. - Sun::on(solar_date).equation_of_time;
 
-        let (day, estimated) = match Day::new(date, config.lat(), config.lon(), config) {
+        let (day, estimated) = match Day::new(date, solar_date, config.lat(), config.lon(), config)
+        {
             Some(day) => (day, false),
             // Where the sun never rises or never sets, mosques keep Mecca's intervals around local noon
             None => (
-                Day::new(date, MECCA_LATITUDE, MECCA_LONGITUDE, config)
+                Day::new(date, solar_date, MECCA_LATITUDE, MECCA_LONGITUDE, config)
                     .expect("The sun rises and sets in Mecca"),
                 true,
             ),
@@ -436,6 +450,26 @@ mod tests {
                         );
                     }
                 }
+            }
+        }
+    }
+
+    // Kiritimati's clock reads Honolulu's, a day later
+    #[test]
+    fn test_a_zone_a_day_ahead_of_its_longitude_takes_the_same_sun() {
+        let at = |timezone| {
+            crate::test_util::simple(1.87, -157.4, timezone, MethodVariant::MWL, Madhab::Shafi)
+        };
+        let (kiritimati, honolulu) = (at("Pacific/Kiritimati"), at("Pacific/Honolulu"));
+        for date in NaiveDate::from_ymd_opt(2026, 1, 1)
+            .unwrap()
+            .iter_days()
+            .take(365)
+        {
+            let here = AstronomicalMeasures::new(date.succ_opt().unwrap(), &kiritimati);
+            let there = AstronomicalMeasures::new(date, &honolulu);
+            for event in Event::list() {
+                assert_eq!(here.instant(event), there.instant(event), "{date} {event}");
             }
         }
     }

@@ -52,7 +52,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Times after midnight keep their real date, so `next`, `current`, `previous` and notifications stay in order on the longest days.
 - The daemon notifies every prayer when two fall in the same minute.
 - Countdowns are right across a clock change.
-- The system's timezone database is read when there is one, so recent law changes apply: `Africa/Casablanca` is no longer an hour late.
+- The system's timezone database is read when there is one, so recent law changes and new zone names apply: `Africa/Casablanca` is no longer an hour late.
+- By the date line (`Pacific/Kiritimati`), `prayers` lists the day asked for instead of the next one.
 - The project's links, the AUR packages, the Nix instructions and the service file point to `github.com/ilyasturki/prayer-times`.
 - `prayer-times-bin` installs the notification icon.
 - The AUR packages verify the checksum of every file they download.
