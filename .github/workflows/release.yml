@@ -141,7 +141,7 @@ jobs:
                   makedepends=('rust')
                   conflicts=('prayer-times-bin')
                   source=("${pkgname}-${pkgver}.tar.gz::${url}/archive/v${pkgver}.tar.gz")
-                  sha256sums=('')
+                  sha256sums=('TODO')
                   options=(!debug !lto)
 
                   prepare() {
@@ -251,7 +251,7 @@ jobs:
                   )
                   source_x86_64=("${pkgname}-${pkgver}-x86_64::${url}/releases/download/v${pkgver}/prayer-times-linux-x64")
                   source_aarch64=("${pkgname}-${pkgver}-aarch64::${url}/releases/download/v${pkgver}/prayer-times-linux-arm64")
-                  sha256sums=('' '' '' '' '' '' '')
+                  sha256sums=('TODO' 'TODO' 'TODO' 'TODO' 'TODO' 'TODO' 'TODO')
                   sha256sums_x86_64=('${X64_SHA}')
                   sha256sums_aarch64=('${ARM64_SHA}')
 
@@ -283,7 +283,7 @@ jobs:
               run: |
                   docker run --rm -v "$PWD:/build" -w /build archlinux:base-devel \
                       .github/aur-check.sh "${GITHUB_REF_NAME#v}"
-                  # updpkgsums rewrote the sums from the release: they must still be those of the built binaries.
+                  # updpkgsums took the sums from the release: they must match the built binaries.
                   for binary in prayer-times-linux-x64 prayer-times-linux-arm64; do
                       grep -q "$(sha256sum "$binary" | cut -d ' ' -f 1)" PKGBUILD
                   done

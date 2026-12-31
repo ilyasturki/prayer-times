@@ -6,8 +6,13 @@ version=$1
 pacman -Syu --noconfirm pacman-contrib
 useradd -m builder
 echo "builder ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/builder
-chown -R builder:builder .
+# Built in a copy so the checkout keeps its owner; only the PKGBUILD goes back.
+mounted=$PWD
+cp -r . /tmp/package
+chown -R builder:builder /tmp/package
+cd /tmp/package
 sudo -u builder updpkgsums
+cp PKGBUILD "$mounted/PKGBUILD"
 sudo -u builder makepkg --syncdeps --install --noconfirm
 
 test "$(prayer-times --version)" = "prayer-times $version"
