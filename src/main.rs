@@ -24,21 +24,51 @@ use self::{
     madhab::Madhab, notification::notify_prayer, prayer::Prayer,
 };
 
-use clap::{CommandFactory, Parser};
+use clap::{error::ErrorKind, CommandFactory, Parser};
 use daemon::run_daemon;
 use method::MethodVariant;
+use std::ffi::OsString;
 
 fn refuse(err: clap::Error) -> ! {
-    let cli = Arguments::command();
-    let other_command = std::env::args_os()
-        .skip(1)
-        .any(|word| word != "daemon" && cli.find_subcommand(&word).is_some());
-    if err.use_stderr() && !other_command {
+    let daemon_failed = match typed_command() {
+        Some(command) => command == "daemon",
+        None => err.kind() != ErrorKind::UnknownArgument,
+    };
+    if err.use_stderr() && daemon_failed {
         let message = err.to_string();
         let reason = message.split("\n\n").next().unwrap_or_default();
         notification::notify_stopped(reason);
     }
     err.exit()
+}
+
+// The first word that is neither an option nor an option's value, read by hand as clap refused it
+fn typed_command() -> Option<OsString> {
+    let cli = Arguments::command();
+    let daemon = cli.find_subcommand("daemon");
+    let options: Vec<_> = cli
+        .get_arguments()
+        .chain(daemon.into_iter().flat_map(|daemon| daemon.get_arguments()))
+        .collect();
+    let mut words = std::env::args_os().skip(1);
+    while let Some(word) = words.next() {
+        let Some(option) = word.to_str().filter(|word| word.starts_with('-')) else {
+            return Some(word);
+        };
+        let takes_value = options.iter().any(|arg| {
+            arg.get_action().takes_values()
+                && (arg
+                    .get_long()
+                    .is_some_and(|long| option == format!("--{long}"))
+                    || arg
+                        .get_short()
+                        .is_some_and(|short| option == format!("-{short}")))
+        });
+        if takes_value {
+            words.next();
+        }
+    }
+    None
 }
 
 fn main() {

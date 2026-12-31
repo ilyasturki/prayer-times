@@ -162,3 +162,35 @@ fn the_daemon_waits_for_the_network_and_then_notifies() {
         .count();
     assert_eq!(failures, 1, "{:#?}", daemon.log);
 }
+
+#[test]
+fn a_mistyped_command_or_option_notifies_nothing() {
+    let Some(bus) = Bus::start() else { return };
+    let home = Home::new("mistyped");
+    for typed in [
+        "nxt",
+        "--bogus",
+        "-i 5",
+        "--metho MWL",
+        "-m Turky nxt",
+        "--icon daemon nxt",
+        "help nxt",
+    ] {
+        let args: Vec<&str> = typed.split(' ').collect();
+        let output = common::finish(bus.command(&home, &args));
+        assert!(!output.refused(2).is_empty(), "{typed}");
+    }
+    bus.assert_silent();
+}
+
+#[test]
+fn a_daemon_refused_over_its_own_options_says_so() {
+    let Some(bus) = Bus::start() else { return };
+    let home = Home::new("daemon-option");
+    for typed in ["daemon --bogus", "--bogus daemon", "-i 0 daemon"] {
+        let args: Vec<&str> = typed.split(' ').collect();
+        common::finish(bus.command(&home, &args)).refused(2);
+        assert_eq!(bus.next_notification().summary, "Prayer times stopped");
+    }
+    bus.assert_silent();
+}
