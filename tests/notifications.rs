@@ -3,6 +3,7 @@ mod common;
 use chrono::Duration;
 use common::{longitude_putting, paris, serve_location, Bus, Daemon, Home};
 use std::net::TcpListener;
+use std::process::{Command, Stdio};
 
 fn equator(lon: &str) -> [&str; 7] {
     ["--no-geolocation", "-l", "0", "-L", lon, "-t", "UTC"]
@@ -67,6 +68,9 @@ fn a_daemon_stopped_by_a_wrong_setting_says_so_once() {
     home.write("");
     common::finish(bus.command(&home, &["-m", "Turky"])).refused(2);
     assert!(bus.next_notification().body.contains("--method"));
+    let repeated = ["-m", "MWL", "-m", "ISNA", "daemon"];
+    common::finish(bus.command(&home, &repeated)).refused(2);
+    assert!(bus.next_notification().body.contains("--method"));
     common::finish(bus.command(&home, &["--no-geolocation"])).refused(1);
     assert!(bus.next_notification().body.contains("lat"));
     bus.assert_silent();
@@ -79,6 +83,38 @@ fn other_commands_never_notify_about_a_wrong_setting() {
     home.write("[prayer]\nmethod = \"Turky\"");
     common::finish(bus.command(&home, &paris(&["next"]))).refused(1);
     common::finish(bus.command(&home, &["-m", "Turky", "next"])).refused(2);
+    bus.assert_silent();
+}
+
+#[test]
+fn a_mistake_typed_in_a_terminal_raises_no_notification() {
+    let Some(bus) = Bus::start() else { return };
+    let home = Home::new("terminal");
+    home.write("[prayer]\nmethod = \"Turky\"");
+    for typed in ["-l 40", "--date 2026-03-01", ""] {
+        let configured = bus.command(&home, &[]);
+        // `script` gives the program a terminal, as when someone types the command
+        let mut script = Command::new("script");
+        let line = format!("'{}' {typed}", env!("CARGO_BIN_EXE_prayer-times"));
+        script
+            .args(["-qec", &line, "/dev/null"])
+            .env_clear()
+            .envs(
+                configured
+                    .get_envs()
+                    .filter_map(|(key, value)| Some((key, value?))),
+            )
+            .env("PATH", std::env::var_os("PATH").unwrap_or_default())
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        if Command::new("script").arg("-V").output().is_err() {
+            eprintln!("skipped: script not found");
+            return;
+        }
+        let output = common::finish(script);
+        assert!(!output.status.success(), "{typed}: {}", output.stdout);
+    }
     bus.assert_silent();
 }
 
@@ -96,6 +132,11 @@ fn the_daemon_waits_for_the_network_and_then_notifies() {
     command.env("http_proxy", format!("http://127.0.0.1:{port}"));
     let mut daemon = Daemon::start(command);
     daemon.wait_for("Location auto-detection failed");
+    let warning = daemon.log.last().unwrap();
+    let path = home.config_path();
+    for word in ["[location]", path.to_str().unwrap()] {
+        assert!(warning.contains(word), "{warning}");
+    }
     // Several retries fail in this window
     std::thread::sleep(std::time::Duration::from_secs(5));
     assert!(daemon.is_running());

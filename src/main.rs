@@ -19,23 +19,16 @@ use self::{
     madhab::Madhab, notification::notify_prayer,
 };
 
-use clap::error::ErrorKind;
 use clap::{CommandFactory, Parser};
 use daemon::run_daemon;
 use method::MethodVariant;
 
 fn refuse(err: clap::Error) -> ! {
-    let wrong_setting = matches!(
-        err.kind(),
-        ErrorKind::InvalidValue
-            | ErrorKind::ValueValidation
-            | ErrorKind::UnknownArgument
-            | ErrorKind::MissingRequiredArgument
-    );
-    let mut words = std::env::args().skip(1);
-    let other_command =
-        words.any(|word| word != "daemon" && Arguments::command().find_subcommand(&word).is_some());
-    if wrong_setting && !other_command {
+    let cli = Arguments::command();
+    let other_command = std::env::args_os()
+        .skip(1)
+        .any(|word| word != "daemon" && cli.find_subcommand(&word).is_some());
+    if err.use_stderr() && !other_command {
         let message = err.to_string();
         let reason = message.split("\n\n").next().unwrap_or_default();
         notification::notify_stopped(reason);

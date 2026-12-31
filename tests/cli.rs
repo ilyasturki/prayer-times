@@ -2,6 +2,8 @@ mod common;
 
 use chrono::{Duration, Timelike, Utc};
 use common::{longitude_putting, paris, time_of, Bus, Home, PARIS};
+use std::ffi::OsStr;
+use std::os::unix::ffi::OsStrExt;
 
 const METHODS: [&str; 22] = [
     "MWL",
@@ -264,6 +266,14 @@ fn a_wrong_option_is_refused_with_the_accepted_values() {
     }
     let output = home.run(&paris(&["daemon", "--interval", "0"]));
     assert!(output.refused(2).contains("--interval"));
+}
+
+#[test]
+fn an_argument_that_is_not_text_is_refused_like_any_other() {
+    let home = Home::new("not-utf8");
+    let mut command = home.command(&["-t"]);
+    command.arg(OsStr::from_bytes(b"\xff")).arg("next");
+    common::finish(command).refused(2);
 }
 
 #[test]

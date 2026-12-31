@@ -2,6 +2,7 @@ use crate::config::{default_icon, Config, ICON_NAME};
 use crate::event::Event;
 use crate::prayer::Prayer;
 use notify_rust::{Notification, Urgency};
+use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
 
 fn send_notification(summary: &str, body: &str, urgency: Urgency, icon: &Path) {
@@ -40,6 +41,10 @@ pub fn notify_prayer(prayer: &Prayer, config: &Config) {
 }
 
 pub fn notify_stopped(reason: &str) {
+    // Whoever typed the command reads the message there, and the service may well be running
+    if std::io::stderr().is_terminal() {
+        return;
+    }
     // Some notification servers read the body as markup and drop what is between < and >
     let body = reason.replace(['<', '>'], "");
     let icon = default_icon();

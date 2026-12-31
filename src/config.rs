@@ -257,11 +257,15 @@ pub(crate) fn stop(args: &Arguments, report: &str, notice: &str) -> ! {
     std::process::exit(1)
 }
 
-fn stop_without_location(args: &Arguments, reason: &str) -> ! {
+pub(crate) fn settings_file() -> String {
     let (program, name) = config_options();
-    let file = confy::get_configuration_file_path(program, name)
-        .map_or_else(|_| "config.toml".into(), |path| path.display().to_string());
-    let fix = format!("Set lat and lon under [location] in {file}");
+    confy::get_configuration_file_path(program, name)
+        .map_or_else(|_| "config.toml".into(), |path| path.display().to_string())
+}
+
+fn stop_without_location(args: &Arguments, reason: &str) -> ! {
+    let program = env!("CARGO_PKG_NAME");
+    let fix = format!("Set lat and lon under [location] in {}", settings_file());
     stop(
         args,
         &format!("{reason}\n{fix}, or run: {program} --latitude <LAT> --longitude <LON>"),

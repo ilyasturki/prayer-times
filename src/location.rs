@@ -4,7 +4,7 @@ use serde::de::Error as _;
 use serde::Serialize;
 use serde::{Deserialize, Deserializer};
 
-use crate::config::{check_latitude, check_longitude, validate_location};
+use crate::config::{check_latitude, check_longitude, settings_file, validate_location};
 
 // ip-api.com serves its free tier over plain HTTP only; with no IP in the path it locates the caller.
 const GEOLOCATION_URL: &str = "http://ip-api.com/json/?fields=status,message,country,city,lat,lon";
@@ -109,7 +109,11 @@ pub fn wait_for_location() -> Location {
             Ok(location) => return location,
             Err(err) if failed_before => log::debug!("Location auto-detection failed: {err}"),
             Err(err) => {
-                log::warn!("Location auto-detection failed, retrying until it works: {err}")
+                log::warn!(
+                    "Location auto-detection failed, retrying until it works: {err}. \
+                     To set it yourself, add lat and lon under [location] in {} and restart",
+                    settings_file()
+                )
             }
         }
         failed_before = true;

@@ -16,7 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- A wrong setting now stops the program with a message saying what to fix, instead of continuing with other values: broken settings file, unknown key, method, madhab, urgency or timezone, latitude without longitude (or the reverse), coordinates or minutes out of range, an interval of 0. Check your `config.toml` if a command starts failing after the upgrade: a misspelled key that was silently ignored is now refused.
+- A wrong setting now stops the program with a message saying what to fix, instead of continuing with other values: broken settings file, unknown key, method, madhab, urgency or timezone, latitude without longitude (or the reverse), coordinates or minutes out of range, an interval of 0. Check your `config.toml` if a command starts failing after the upgrade: a misspelled key that was silently ignored is now refused. A file written by 0.3.x is refused too: delete it and it is written again.
 - The systemd service no longer restarts over a wrong setting; it sends one notification naming what to fix.
 - The daemon no longer quits when it starts without a network and has no location set: it retries until it finds one.
 - The sunrise and midnight notifications read `Sunrise` and `Midnight`, without `Adhan`.
