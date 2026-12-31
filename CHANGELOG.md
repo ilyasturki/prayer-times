@@ -21,7 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The systemd service no longer restarts over a wrong setting; it sends one notification naming what to fix.
 - The daemon no longer quits when it starts without a network and has no location set: it retries until it finds one.
 - The sunrise and midnight notifications read `Sunrise` and `Midnight`, without `Adhan`.
-- `methods` shows the name to type for every method.
+- `methods` shows the name to type for every method, thanks to İsmail Arılık, and what each method applies beyond its angles.
 - Every method now applies what its authority adds to its angles, so these times move. If you had set `fajr_mod`, `dhuhr_mod`, `asr_mod`, `maghrib_mod` or `isha_mod` to make up for the difference, remove it: your minutes are now added on top.
   - `TURKEY`: Sunrise −7, Dhuhr +5, Asr +4, Maghrib +7 minutes.
   - `JORDAN`: Sunrise −6.5, Maghrib +6.5.
@@ -40,10 +40,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `JAFARI`: Maghrib at 4° below the horizon (about 16 minutes after sunset), Midnight halfway from sunset to Fajr (about 40 minutes earlier).
 - `FRANCE`, `MWL` and every other method: where summer nights are short (Paris, London, Oslo), Fajr and Isha now follow the `high_latitude` rule.
 - All methods, including `EGYPT`, `KARACHI`, `KUWAIT`, `GULF` and `ISNA`: times are rounded to the minute as official timetables are, and the sun's position is taken at the time of each prayer (except `TURKEY` and `MOROCCO`). Outside short summer nights this moves a time by two minutes at most.
-- `methods` shows what each method applies beyond its angles.
-- The "Prayer times stopped" notification is only sent when the daemon could not start: a mistyped command or option, as a status bar may repeat every minute, prints its error and notifies nothing.
-- A setting of the wrong kind (`lat = "48,8"`, `location = "Paris"`) says what is expected in plain words, with an example where the shape is wrong.
-- The crate on crates.io holds only what builds, tests and documents the program.
 
 ### Fixed
 
@@ -54,7 +50,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Where the clock runs a day ahead of the longitude (Kiribati, Samoa, Tonga), `next` and the notifications use the times of the day instead of the day before.
 - Fajr and Isha no longer show as 00:00 where twilight never ends. Where the sun does not rise or set at all, times keep the intervals of Mecca around local noon and are reported as estimated.
 - Times after midnight keep their real date, so `next`, `current`, `previous` and notifications stay in order on the longest days.
-- Isha and Midnight no longer come after the next day's Fajr on short summer nights (Tromsø in May and July), and Midnight no longer comes before Maghrib.
 - The daemon notifies every prayer when two fall in the same minute.
 - Countdowns are right across a clock change.
 - The system's timezone database is read when there is one, so recent law changes and new zone names apply: `Africa/Casablanca` is no longer an hour late.
