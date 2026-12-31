@@ -121,6 +121,8 @@ jobs:
         needs: github-release
         runs-on: ubuntu-26.04
         steps:
+            - uses: actions/checkout@v6
+
             - name: Generate PKGBUILD
               run: |
                   version="${GITHUB_REF_NAME#v}"
@@ -139,7 +141,7 @@ jobs:
                   makedepends=('rust')
                   conflicts=('prayer-times-bin')
                   source=("${pkgname}-${pkgver}.tar.gz::${url}/archive/v${pkgver}.tar.gz")
-                  sha256sums=('SKIP')
+                  sha256sums=('')
                   options=(!debug !lto)
 
                   prepare() {
@@ -188,15 +190,10 @@ jobs:
 
                   sed -i "s/\${VERSION}/${version}/g" PKGBUILD
 
-            - name: Validate PKGBUILD builds in clean Arch container
+            - name: Install and run the package in a clean Arch container
               run: |
-                  docker run --rm -v "$PWD:/build" -w /build archlinux:base-devel bash -c '
-                      pacman -Syu --noconfirm &&
-                      useradd -m builder &&
-                      echo "builder ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/builder &&
-                      chown -R builder:builder /build &&
-                      sudo -u builder makepkg --syncdeps --noconfirm
-                  '
+                  docker run --rm -v "$PWD:/build" -w /build archlinux:base-devel \
+                      .github/aur-check.sh "${GITHUB_REF_NAME#v}"
 
             - name: Publish to AUR
               uses: KSXGitHub/github-actions-deploy-aur@v4.1.2
@@ -213,6 +210,8 @@ jobs:
         needs: github-release
         runs-on: ubuntu-26.04
         steps:
+            - uses: actions/checkout@v6
+
             - name: Download binaries
               uses: actions/download-artifact@v8
               with:
@@ -248,10 +247,11 @@ jobs:
                       "_${_pkgname}-${pkgver}::${url}/releases/download/v${pkgver}/_prayer-times"
                       "${_pkgname}.fish-${pkgver}::${url}/releases/download/v${pkgver}/prayer-times.fish"
                       "${_pkgname}.service-${pkgver}::${url}/raw/v${pkgver}/contrib/${_pkgname}.service"
+                      "${_pkgname}.png-${pkgver}::${url}/raw/v${pkgver}/assets/mosque-svgrepo-com.png"
                   )
                   source_x86_64=("${pkgname}-${pkgver}-x86_64::${url}/releases/download/v${pkgver}/prayer-times-linux-x64")
                   source_aarch64=("${pkgname}-${pkgver}-aarch64::${url}/releases/download/v${pkgver}/prayer-times-linux-arm64")
-                  sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP')
+                  sha256sums=('' '' '' '' '' '' '')
                   sha256sums_x86_64=('${X64_SHA}')
                   sha256sums_aarch64=('${ARM64_SHA}')
 
@@ -268,6 +268,8 @@ jobs:
                       install -Dm644 "${_pkgname}.service-${pkgver}" \
                           "${pkgdir}/usr/lib/systemd/user/${_pkgname}.service"
 
+                      install -Dm644 "${_pkgname}.png-${pkgver}" \
+                          "${pkgdir}/usr/share/icons/hicolor/128x128/apps/${_pkgname}.png"
                       install -Dm644 "LICENSE-${pkgver}" "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
                       install -Dm644 "README-${pkgver}.md" "${pkgdir}/usr/share/doc/${pkgname}/README.md"
                   }
@@ -276,6 +278,15 @@ jobs:
                   sed -i "s/\${VERSION}/${version}/g" PKGBUILD
                   sed -i "s/\${X64_SHA}/${x64_sha}/g" PKGBUILD
                   sed -i "s/\${ARM64_SHA}/${arm64_sha}/g" PKGBUILD
+
+            - name: Install and run the package in a clean Arch container
+              run: |
+                  docker run --rm -v "$PWD:/build" -w /build archlinux:base-devel \
+                      .github/aur-check.sh "${GITHUB_REF_NAME#v}"
+                  # updpkgsums rewrote the sums from the release: they must still be those of the built binaries.
+                  for binary in prayer-times-linux-x64 prayer-times-linux-arm64; do
+                      grep -q "$(sha256sum "$binary" | cut -d ' ' -f 1)" PKGBUILD
+                  done
 
             - name: Publish to AUR
               uses: KSXGitHub/github-actions-deploy-aur@v4.1.2

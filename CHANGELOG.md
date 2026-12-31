@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - The project's links, the AUR packages, the Nix instructions and the service file point to `github.com/ilyasturki/prayer-times`.
+- `prayer-times-bin` installs the notification icon.
+- The AUR packages verify the checksum of every file they download.
 
 ## [0.4.5] - 2026-11-26
 
