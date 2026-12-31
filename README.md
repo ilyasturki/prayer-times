@@ -104,7 +104,7 @@ Options:
       --asr-mod <ASR_MOD>              Minutes to add or remove to the Asr time
       --maghrib-mod <MAGHRIB_MOD>      Minutes to add or remove to the Maghrib time
       --isha-mod <ISHA_MOD>            Minutes to add or remove to the Isha time
-      --high-latitude <HIGH_LATITUDE>  Limit on Fajr and Isha where nights are short or twilight never ends: angle, middle or seventh [default: angle]
+      --high-latitude <HIGH_LATITUDE>  Limit on Fajr and Isha where nights are short or twilight never ends: angle, middle or seventh [default: angle, except RUSSIA: Moscow's own summer limits]
       --notify-before <NOTIFY_BEFORE>  Show notification 10 minutes before prayer time [default: false] [possible values: true, false]
       --icon <ICON>                    Custom icon path for notifications
       --urgency <URGENCY>              Notification urgency
@@ -175,7 +175,9 @@ Where summer nights are short, twilight may never get as dark as a method asks, 
 high_latitude = "angle" # the method's angle out of 60 (default), "middle" or "seventh"
 ```
 
-Where the sun does not rise or set at all (Tromsø in June and December), times keep the intervals of Mecca around local noon, and the program says that they are estimated.
+`angle` is the default for every method except `RUSSIA`, which has Moscow's own summer limits until you choose one. Isha and Midnight never come after the next day's Fajr.
+
+Where the sun does not rise or set at all (Tromsø from mid-May to late July and from late November to mid-January), times keep the intervals of Mecca around local noon, and the program says that they are estimated.
 
 If you specify CLI arguments, they take precedence over what you have in your config. If you don't specify any latitude and longitude, they will be inferred from your IP address. IP-based location is not very accurate, so specifying your own latitude and longitude is recommended for more accurate prayer times. CLI flags use `--latitude` and `--longitude`, which go together. When the location cannot be detected, the daemon keeps trying until the network is there; the other commands stop with a message.
 

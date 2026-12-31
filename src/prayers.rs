@@ -257,6 +257,48 @@ mod tests {
         }
     }
 
+    #[test]
+    fn test_tromso_nights_go_isha_midnight_fajr() {
+        use Event::{Fajr, Isha, Maghrib, Midnight};
+        let config = simple(
+            69.65,
+            18.96,
+            "Europe/Oslo",
+            MethodVariant::MWL,
+            Madhab::Shafi,
+        );
+        let second = chrono::Duration::seconds(1);
+        for (month, day) in [(5, 14), (7, 25)] {
+            let date = NaiveDate::from_ymd_opt(2026, month, day).unwrap();
+            let mut now = Prayer::new(Maghrib, date, &config).instant() + second;
+            let mut announced = Vec::new();
+            while announced.last() != Some(&Fajr) {
+                let next = next_after(&config, now);
+                let current = next_after(&config, now).previous();
+                let before = current.previous().event();
+                match announced.last() {
+                    None => assert_eq!(
+                        (next.event(), current.event(), before),
+                        (Isha, Maghrib, Event::Asr)
+                    ),
+                    Some(Isha) => assert_eq!(
+                        (next.event(), current.event(), before),
+                        (Midnight, Isha, Maghrib)
+                    ),
+                    _ => assert_eq!(
+                        (next.event(), current.event(), before),
+                        (Fajr, Isha, Maghrib)
+                    ),
+                }
+                now = next.instant() + second;
+                assert!(is_due_at(&config, &next, now));
+                announced.extend(at_the_same_time(&config, &next).iter().map(Prayer::event));
+                assert!(announced.len() <= 3, "{date} {announced:?}");
+            }
+            assert_eq!(announced, [Isha, Midnight, Fajr], "{date}");
+        }
+    }
+
     // Tromsø 2026-11-27 has Asr and Maghrib in one minute, and Oslo's June nights under
     // the middle rule put Isha, Midnight and Fajr together.
     #[test]

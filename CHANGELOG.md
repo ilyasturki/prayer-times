@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `next` also shows the time of the prayer: `Fajr in 05H20 (at 06:45)`. What comes before the parenthesis is unchanged.
 - `no_geolocation = true` in the settings file works like `--no-geolocation`.
-- `high_latitude` in `[prayer]` and `--high-latitude` choose how far Fajr and Isha may be from sunrise and sunset where summer nights are short: `angle` (default, the method's angle out of 60 of the night, as on aladhan.com), `middle` (half the night) or `seventh` (a seventh of it).
+- `high_latitude` in `[prayer]` and `--high-latitude` choose how far Fajr and Isha may be from sunrise and sunset where summer nights are short: `angle` (default except for `RUSSIA`, which has Moscow's own summer limits; the method's angle out of 60 of the night, as on aladhan.com), `middle` (half the night) or `seventh` (a seventh of it).
 
 ### Changed
 
@@ -27,7 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `JORDAN`: Sunrise −6.5, Maghrib +6.5.
   - `QATAR`: Fajr −1, Dhuhr +1, Asr +1, Maghrib and Isha +2 (+3 in Ramadan).
   - `SINGAPORE`: Fajr +1, Dhuhr +2, Maghrib +1, Isha +1.
-  - `RUSSIA`: Fajr at 18° instead of 16°, Sunrise −5, Dhuhr +5, Maghrib +5, and Moscow's own limits on summer nights (in June and July Fajr moves by up to two hours and Isha by up to an hour and a half).
+  - `RUSSIA`: Fajr at 18° instead of 16°, Sunrise −5, Dhuhr +5, Maghrib +5, and Moscow's own limits on summer nights (in June and July Fajr moves by up to 130 minutes and Isha by up to an hour and a half).
   - `DUBAI`: Sunrise −3, Dhuhr +3, Asr +1, Maghrib +3.
   - `JAKIM`: Fajr at 18° instead of 20° (about 10 minutes later), Sunrise −1, Dhuhr +3, Asr +2, Maghrib +2, Isha +2.
   - `TUNISIA`: Fajr −1, Dhuhr +7, Maghrib +2, Isha +1.
@@ -54,6 +54,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Where the clock runs a day ahead of the longitude (Kiribati, Samoa, Tonga), `next` and the notifications use the times of the day instead of the day before.
 - Fajr and Isha no longer show as 00:00 where twilight never ends. Where the sun does not rise or set at all, times keep the intervals of Mecca around local noon and are reported as estimated.
 - Times after midnight keep their real date, so `next`, `current`, `previous` and notifications stay in order on the longest days.
+- Isha and Midnight no longer come after the next day's Fajr on short summer nights (Tromsø in May and July), and Midnight no longer comes before Maghrib.
 - The daemon notifies every prayer when two fall in the same minute.
 - Countdowns are right across a clock change.
 - The system's timezone database is read when there is one, so recent law changes and new zone names apply: `Africa/Casablanca` is no longer an hour late.

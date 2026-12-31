@@ -65,7 +65,7 @@ pub struct Arguments {
     #[arg(long, allow_hyphen_values = true)]
     pub isha_mod: Option<i8>,
 
-    /// Limit on Fajr and Isha where nights are short or twilight never ends: angle, middle or seventh [default: angle]
+    /// Limit on Fajr and Isha where nights are short or twilight never ends: angle, middle or seventh [default: angle, except RUSSIA: Moscow's own summer limits]
     #[arg(long, value_parser = parse_name::<HighLatitude>)]
     pub high_latitude: Option<HighLatitude>,
 

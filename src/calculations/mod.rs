@@ -168,7 +168,9 @@ impl Day {
             (evening + 24. + fajr) / 2.
         } else {
             (evening + 24. - morning) / 2.
-        };
+        }
+        // A Maghrib by angle can pass the middle of a very short night
+        .max(maghrib);
         let isha = match config.isha_param() {
             ParamValue::Angle(angle) => {
                 twilight(angle, russian_isha_portion(date), 1.) + hours(isha_margin + isha_bias)
@@ -229,15 +231,14 @@ impl AstronomicalMeasures {
     pub fn new(date: NaiveDate, config: &Config) -> Self {
         let mut measures = Self::computed(date, config);
 
-        // The middle rule puts Isha, Midnight and the next Fajr together, reckoned from two days
-        if config.high_latitude() == Some(HighLatitude::Middle) {
-            if let Some(tomorrow) = date.succ_opt() {
-                let next_fajr = Self::computed(tomorrow, config).instant(Event::Fajr);
-                let since_midnight = next_fajr - date.and_time(NaiveTime::MIN).and_utc();
-                let latest = since_midnight.num_minutes() as f64 / 60. - measures.noon;
-                measures.day.isha = measures.day.isha.min(latest);
-                measures.day.midnight = measures.day.midnight.min(latest);
-            }
+        // A night's limits come from its own day's sun, which can pass the Fajr of the next
+        if let Some(tomorrow) = date.succ_opt() {
+            let next_fajr = Self::computed(tomorrow, config).instant(Event::Fajr);
+            let since_midnight = next_fajr - date.and_time(NaiveTime::MIN).and_utc();
+            let latest = since_midnight.num_minutes() as f64 / 60. - measures.noon;
+            measures.day.maghrib = measures.day.maghrib.min(latest);
+            measures.day.isha = measures.day.isha.min(latest);
+            measures.day.midnight = measures.day.midnight.min(latest);
         }
 
         // The user's own minutes come last, so that nothing else moves with them
@@ -396,6 +397,7 @@ mod tests {
         use crate::method::MethodVariant;
         use crate::test_util::Fixture;
         use chrono::Datelike;
+        use strum::IntoEnumIterator;
 
         for (lat, lon, tz) in [
             (48.8566, 2.3522, "Europe/Paris"),
@@ -404,15 +406,12 @@ mod tests {
             (69.65, 18.96, "Europe/Oslo"),
             (-54.8, -68.3, "America/Argentina/Ushuaia"),
         ] {
-            for method in [
-                MethodVariant::MWL,
-                MethodVariant::FRANCE,
-                MethodVariant::RUSSIA,
-            ] {
+            for method in MethodVariant::iter() {
                 for rule in [
-                    HighLatitude::Angle,
-                    HighLatitude::Middle,
-                    HighLatitude::Seventh,
+                    None,
+                    Some(HighLatitude::Angle),
+                    Some(HighLatitude::Middle),
+                    Some(HighLatitude::Seventh),
                 ] {
                     let config = crate::test_util::build(Fixture {
                         lat,
@@ -425,29 +424,27 @@ mod tests {
                         asr_mod: None,
                         maghrib_mod: None,
                         isha_mod: None,
-                        high_latitude: Some(rule),
+                        high_latitude: rule,
                     });
-                    let mut date = NaiveDate::from_ymd_opt(2026, 1, 1).unwrap();
-                    while date.year() < 2028 {
-                        let today = AstronomicalMeasures::new(date, &config);
-                        date = date.succ_opt().unwrap();
+                    let mut dates = NaiveDate::from_ymd_opt(2026, 1, 1).unwrap().iter_days();
+                    let mut today = AstronomicalMeasures::new(dates.next().unwrap(), &config);
+                    for date in dates.take_while(|date| date.year() < 2028) {
                         let tomorrow = AstronomicalMeasures::new(date, &config);
                         let at = |event| today.instant(event);
                         let next_fajr = tomorrow.instant(Event::Fajr);
                         assert!(
-                            at(Event::Fajr) < at(Event::Sunrise)
+                            at(Event::Fajr) <= at(Event::Sunrise)
                                 && at(Event::Sunrise) <= at(Event::Dhuhr)
                                 && at(Event::Dhuhr) <= at(Event::Asr)
                                 && at(Event::Asr) <= at(Event::Maghrib)
-                                && at(Event::Maghrib) < at(Event::Isha)
+                                && at(Event::Maghrib) <= at(Event::Isha)
                                 && at(Event::Isha) <= next_fajr
-                                && at(Event::Maghrib) < at(Event::Midnight)
-                                // Where one day is estimated and the other is not, they do not meet
-                                && (today.estimated() != tomorrow.estimated()
-                                    || at(Event::Midnight) <= next_fajr),
+                                && at(Event::Maghrib) <= at(Event::Midnight)
+                                && at(Event::Midnight) <= next_fajr,
                             "{tz} {lat} {method:?} {rule:?} {}",
                             today.date()
                         );
+                        today = tomorrow;
                     }
                 }
             }
