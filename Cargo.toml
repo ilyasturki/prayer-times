@@ -10,6 +10,15 @@ repository = "https://github.com/ilyasturki/prayer-times"
 license = "MIT"
 keywords = ["prayer", "islam", "adhan", "salah", "notification"]
 categories = ["command-line-utilities"]
+include = [
+    "/src",
+    "/tests",
+    "/assets",
+    "/contrib",
+    "/README.md",
+    "/CHANGELOG.md",
+    "/LICENSE",
+]
 
 [dependencies]
 chrono = "0.4.45"
