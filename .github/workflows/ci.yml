@@ -2,12 +2,14 @@ name: CI
 
 on:
     push:
-        branches: [main]
     pull_request:
 
 jobs:
     check:
         runs-on: ubuntu-26.04
+        env:
+            # A test that needs a missing program fails here instead of skipping
+            PRAYER_TIMES_REQUIRE_PROGRAMS: 1
         steps:
             - uses: actions/checkout@v6
 
@@ -16,6 +18,9 @@ jobs:
                   components: rustfmt, clippy
 
             - uses: Swatinem/rust-cache@v2
+
+            - name: Install the programs the tests drive
+              run: sudo apt-get update && sudo apt-get install -y dbus-daemon
 
             - name: Format check
               run: cargo fmt --all -- --check
