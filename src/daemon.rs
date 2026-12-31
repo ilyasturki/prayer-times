@@ -1,5 +1,6 @@
 use crate::{
     config::Config,
+    event::Event,
     notification::{notify_before_prayer, notify_prayer},
     prayer::Prayer,
     prayers,
@@ -50,7 +51,11 @@ impl<'a> PrayerDaemon<'a> {
         // Notification only if it's the current prayer.
         // If it's not the current prayer, it means that the system have been suspended
         // so we are currently in an other prayer
-        if self.next_prayer == prayers::current(self.config) {
+        let current = prayers::current(self.config);
+        // Midnight is never current: the Isha period runs through it
+        let at_midnight =
+            self.next_prayer.event() == Event::Midnight && current == self.next_prayer.previous();
+        if self.next_prayer == current || at_midnight {
             notify_prayer(&self.next_prayer, self.config);
         }
 
